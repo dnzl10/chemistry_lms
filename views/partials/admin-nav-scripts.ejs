@@ -1,0 +1,250 @@
+<script>
+    // ========================================================
+    // Standardized Admin Side Navigation & Tree UI Controller
+    // Matches Student & Teacher Navigation Tree Controller architecture
+    // ========================================================
+
+    const ADMIN_TREE_STORAGE_KEY = 'elementa_admin_tree_nodes_v2';
+    const ADMIN_SIDEBAR_COLLAPSE_KEY = 'elementa_admin_sidebar_collapsed';
+    const ADMIN_SIDEBAR_SCROLL_KEY = 'elementa_admin_nav_scroll';
+
+    // 1. Dual-Mode Sidebar Collapse (Desktop Margin + Mobile Drawer)
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('sidebarOverlay');
+        const main = document.getElementById('mainContent') || document.querySelector('main');
+        const header = document.querySelector('header');
+        
+        if (window.innerWidth < 768) {
+            if (sidebar) {
+                sidebar.classList.toggle('sidebar-open');
+                sidebar.classList.toggle('sidebar-collapsed');
+            }
+            if (overlay) {
+                overlay.classList.toggle('hidden');
+            }
+        } else {
+            if (sidebar) {
+                const isCollapsed = sidebar.classList.toggle('sidebar-collapsed');
+                document.documentElement.classList.toggle('sidebar-is-collapsed', isCollapsed);
+                if (main) main.classList.toggle('sidebar-collapsed-main', isCollapsed);
+                if (header) header.classList.toggle('sidebar-collapsed-header', isCollapsed);
+                try {
+                    localStorage.setItem(ADMIN_SIDEBAR_COLLAPSE_KEY, isCollapsed ? '1' : '0');
+                } catch (e) {}
+            }
+        }
+    }
+
+    // 2. Tree Navigation State & LocalStorage Persistence Manager
+    function getAdminStoredTreeState() {
+        try {
+            const raw = localStorage.getItem(ADMIN_TREE_STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function setAdminStoredTreeState(stateArray) {
+        try {
+            localStorage.setItem(ADMIN_TREE_STORAGE_KEY, JSON.stringify(stateArray));
+        } catch (e) {}
+    }
+
+    // Interactive Toggle for Individual Tree Branches
+    function toggleAdminTreeNode(branchId) {
+        const branch = document.getElementById(branchId);
+        if (!branch) return;
+
+        const isExpanded = branch.classList.toggle('tree-expanded');
+        const headerBtn = branch.querySelector('.tree-branch-header');
+        if (headerBtn) {
+            headerBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+        }
+
+        // Synchronize with LocalStorage
+        const branchKey = branch.getAttribute('data-branch') || branchId.replace('branch-', '');
+        let stored = getAdminStoredTreeState();
+        if (!Array.isArray(stored)) {
+            stored = ['main', 'administrative', 'learning_assets', 'system_health'];
+        }
+
+        if (isExpanded) {
+            if (!stored.includes(branchKey)) stored.push(branchKey);
+        } else {
+            stored = stored.filter(k => k !== branchKey);
+        }
+        setAdminStoredTreeState(stored);
+    }
+
+    // 3. Tree Initialization with Auto-Expansion of Active Branch & Zero Reload Jitter
+    function initAdminNavTree() {
+        const stored = getAdminStoredTreeState();
+        const branches = document.querySelectorAll('.tree-branch');
+
+        branches.forEach(branch => {
+            const branchKey = branch.getAttribute('data-branch') || branch.id.replace('branch-', '');
+            const isActiveBranch = branch.classList.contains('is-active-branch');
+            const headerBtn = branch.querySelector('.tree-branch-header');
+
+            let shouldExpand = false;
+            if (stored === null) {
+                // Default first-run: keep all navigation branches expanded by default
+                shouldExpand = true;
+            } else {
+                shouldExpand = stored.includes(branchKey) || isActiveBranch;
+            }
+
+            if (shouldExpand) {
+                branch.classList.add('tree-expanded');
+                if (headerBtn) headerBtn.setAttribute('aria-expanded', 'true');
+            } else {
+                branch.classList.remove('tree-expanded');
+                if (headerBtn) headerBtn.setAttribute('aria-expanded', 'false');
+            }
+
+            // Keyboard navigation support on branch header button
+            if (headerBtn && !headerBtn.dataset.treeNavBound) {
+                headerBtn.dataset.treeNavBound = 'true';
+                headerBtn.addEventListener('keydown', function(e) {
+                    if (e.key === 'ArrowRight' && !branch.classList.contains('tree-expanded')) {
+                        toggleAdminTreeNode(branch.id);
+                        e.preventDefault();
+                    } else if (e.key === 'ArrowLeft' && branch.classList.contains('tree-expanded')) {
+                        toggleAdminTreeNode(branch.id);
+                        e.preventDefault();
+                    }
+                });
+            }
+        });
+
+        // 4. Persistent Scroll Position Restoration
+        const navEl = document.getElementById('adminNavTree') || document.querySelector('#sidebar nav');
+        if (navEl && !navEl.dataset.scrollBound) {
+            navEl.dataset.scrollBound = 'true';
+            try {
+                const savedScroll = sessionStorage.getItem(ADMIN_SIDEBAR_SCROLL_KEY);
+                if (savedScroll !== null) {
+                    navEl.scrollTop = parseInt(savedScroll, 10);
+                }
+            } catch (e) {}
+
+            navEl.addEventListener('scroll', () => {
+                try {
+                    sessionStorage.setItem(ADMIN_SIDEBAR_SCROLL_KEY, navEl.scrollTop);
+                } catch (e) {}
+            }, { passive: true });
+
+            navEl.querySelectorAll('a').forEach(a => {
+                a.addEventListener('click', () => {
+                    try {
+                        sessionStorage.setItem(ADMIN_SIDEBAR_SCROLL_KEY, navEl.scrollTop);
+                    } catch (e) {}
+                });
+            });
+        }
+
+        // 5. Instant Hover Pre-fetching
+        const prefetched = new Set();
+        function prefetchUrl(url) {
+            if (!url || prefetched.has(url) || url.startsWith('http') || url.startsWith('#') || url === '/logout') return;
+            prefetched.add(url);
+            const link = document.createElement('link');
+            link.rel = 'prefetch';
+            link.href = url;
+            document.head.appendChild(link);
+        }
+
+        if (navEl) {
+            navEl.querySelectorAll('a[href^="/"]').forEach(a => {
+                const href = a.getAttribute('href');
+                if (href && href !== '/logout') {
+                    a.addEventListener('mouseenter', () => prefetchUrl(href), { passive: true });
+                    a.addEventListener('touchstart', () => prefetchUrl(href), { passive: true });
+                }
+            });
+        }
+
+        // 6. Ensure full desktop collapse synchronization on page load
+        if (window.innerWidth >= 768) {
+            const isStoredCollapsed = localStorage.getItem(ADMIN_SIDEBAR_COLLAPSE_KEY) === '1';
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('mainContent') || document.querySelector('main');
+            const header = document.querySelector('header');
+            if (isStoredCollapsed) {
+                document.documentElement.classList.add('sidebar-is-collapsed');
+                if (sidebar) sidebar.classList.add('sidebar-collapsed');
+                if (main) main.classList.add('sidebar-collapsed-main');
+                if (header) header.classList.add('sidebar-collapsed-header');
+            } else {
+                document.documentElement.classList.remove('sidebar-is-collapsed');
+                if (sidebar) sidebar.classList.remove('sidebar-collapsed');
+                if (main) main.classList.remove('sidebar-collapsed-main');
+                if (header) header.classList.remove('sidebar-collapsed-header');
+            }
+        }
+
+        // 7. Watch sidebar class changes to persist collapsed state regardless of which toggle function triggers it
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar && !sidebar.dataset.collapseObserver) {
+            sidebar.dataset.collapseObserver = 'true';
+            if (window.MutationObserver) {
+                const obs = new MutationObserver(() => {
+                    const isCollapsed = sidebar.classList.contains('sidebar-collapsed');
+                    document.documentElement.classList.toggle('sidebar-is-collapsed', isCollapsed);
+                    const main = document.getElementById('mainContent') || document.querySelector('main');
+                    const header = document.querySelector('header');
+                    if (window.innerWidth >= 768) {
+                        if (main) main.classList.toggle('sidebar-collapsed-main', isCollapsed);
+                        if (header) header.classList.toggle('sidebar-collapsed-header', isCollapsed);
+                    }
+                    try {
+                        localStorage.setItem(ADMIN_SIDEBAR_COLLAPSE_KEY, isCollapsed ? '1' : '0');
+                    } catch (e) {}
+                });
+                obs.observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+            }
+        }
+
+        // 8. Handle desktop-mobile window resize transitions
+        if (!window.__adminSidebarResizeBound) {
+            window.__adminSidebarResizeBound = true;
+            window.addEventListener('resize', () => {
+                if (window.innerWidth >= 768) {
+                    const isStoredCollapsed = localStorage.getItem(ADMIN_SIDEBAR_COLLAPSE_KEY) === '1';
+                    document.documentElement.classList.toggle('sidebar-is-collapsed', isStoredCollapsed);
+                    const sb = document.getElementById('sidebar');
+                    const m = document.getElementById('mainContent') || document.querySelector('main');
+                    const h = document.querySelector('header');
+                    const ov = document.getElementById('sidebarOverlay');
+                    if (sb) {
+                        sb.classList.remove('sidebar-open');
+                        sb.classList.toggle('sidebar-collapsed', isStoredCollapsed);
+                    }
+                    if (ov) ov.classList.add('hidden');
+                    if (m) m.classList.toggle('sidebar-collapsed-main', isStoredCollapsed);
+                    if (h) h.classList.toggle('sidebar-collapsed-header', isStoredCollapsed);
+                }
+            }, { passive: true });
+        }
+
+        // 9. Remove initial-load animation suppression smoothly after layout stabilizes
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                if (sidebar) sidebar.classList.remove('tree-nav-initial-load');
+            }, 80);
+        });
+    }
+
+    // Auto-run on DOM Ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAdminNavTree);
+    } else {
+        initAdminNavTree();
+    }
+</script>
+
+<!-- Elementa Session Security Modals & Client Guardian Controller -->
+<%- include('session-modals') %>
+<script src="/js/session-guard.js"></script>

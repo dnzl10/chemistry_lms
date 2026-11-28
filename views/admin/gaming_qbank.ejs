@@ -15,7 +15,7 @@
             background-image: radial-gradient(#2dd4bf 0.5px, transparent 0.5px);
             background-size: 24px 24px;
         }
-        #sidebar { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    <%- include('../partials/admin-nav-styles') %>
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .glass-card { background: rgba(255,255,255,0.92); backdrop-filter: blur(10px); }
@@ -209,91 +209,15 @@
 <body class="text-slate-900">
 <div class="flex min-h-screen relative overflow-x-hidden">
 
-    <!-- Mobile sidebar overlay -->
-    <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-cyan-900/50 z-40 hidden md:hidden"></div>
-
-    <!-- ══════════════════ SIDEBAR ══════════════════ -->
-    <aside id="sidebar" class="bg-indigo-950 text-white w-64 flex-shrink-0 flex flex-col z-50 fixed inset-y-0 left-0 -translate-x-full md:translate-x-0 h-screen border-r border-indigo-800/50">
-        <div class="pt-8 pb-4 px-4 flex flex-col items-center text-center relative">
-            <!-- Mobile close button -->
-            <button onclick="toggleSidebar()" class="md:hidden text-indigo-300 hover:text-white absolute top-4 right-4">
-                <i class="fas fa-times text-xl"></i>
-            </button>
-
-            <!-- Logo -->
-            <img src="/assets/logo.png" alt="ChemArcade Logo" class="w-16 h-16 object-contain mb-3">
-
-            <!-- Brand name -->
-            <h1 class="text-xl font-black tracking-tighter text-cyan-400 uppercase italic leading-none">
-                Elem<span class="text-white">enta</span>
-            </h1>
-            <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-widest mt-1">Admin Console</p>
-
-            <!-- Divider -->
-            <!-- <div class="w-full mt-5 border-t border-indigo-800/60"></div> -->
-        </div>
-        <nav class="flex-1 px-4 mt-4 space-y-6 overflow-y-auto no-scrollbar pb-6">
-            <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500 px-3 mb-2 opacity-70">Main Interface</p>
-                <a href="/admin/dashboard" class="flex items-center gap-3 p-3 rounded-xl transition text-indigo-200 hover:text-white hover:bg-white/10 group">
-                    <i class="fas fa-chart-pie w-5 text-cyan-400 group-hover:scale-110 transition-transform"></i>
-                    <span class="font-bold tracking-tight text-sm">Main Dashboard</span>
-                </a>
-            </div>
-            <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500 px-3 mb-2 opacity-70">Administrative</p>
-                <div class="space-y-1">
-                    <a href="/admin/user_access_control" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition text-indigo-200 hover:text-white group">
-                        <i class="fas fa-users w-5 text-sky-400 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">User & Access Control</span>
-                    </a>
-                    <a href="/admin/academic_management" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition text-indigo-200 hover:text-white group">
-                        <i class="fas fa-graduation-cap w-5 text-emerald-400 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">Academic Management</span>
-                    </a>
-                </div>
-            </div>
-            <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500 px-3 mb-2 opacity-70">Learning Assets</p>
-                <div class="space-y-1">
-                    <a href="/admin/gaming_question_bank" class="nav-active flex items-center gap-3 p-3 rounded-xl transition group">
-                        <i class="fas fa-gamepad w-5 text-amber-400 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">Gaming & Q-Bank</span>
-                    </a>
-                    <a href="/admin/resources_engagement" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition text-indigo-200 hover:text-white group">
-                        <i class="fas fa-lightbulb w-5 text-lime-400 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">Resources & Engagement</span>
-                    </a>
-                </div>
-            </div>
-            <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500 px-3 mb-2 opacity-70">System Health</p>
-                <div class="space-y-1">
-                    <a href="/admin/reports_monitoring" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition text-indigo-200 hover:text-white group">
-                        <i class="fas fa-chart-line w-5 text-blue-400 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">Reports & Monitoring</span>
-                    </a>
-                    <a href="/admin/system_audit" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition text-indigo-200 hover:text-white group">
-                        <i class="fas fa-fingerprint w-5 text-indigo-300 group-hover:scale-110 transition-transform"></i>
-                        <span class="font-semibold text-sm">System Audit</span>
-                    </a>
-                </div>
-            </div>
-        </nav>
-        <div class="p-4 border-t border-indigo-800">
-            <a href="/logout" class="flex items-center gap-3 p-3 rounded-xl text-rose-400 hover:bg-rose-500/10 transition font-bold">
-                <i class="fas fa-right-from-bracket w-5"></i> Log Out
-            </a>
-        </div>
-    </aside>
+    <%- include('../partials/admin-sidebar', { activeNav: 'gaming_qbank' }) %>
 
     <!-- ══════════════════ MAIN CONTENT ══════════════════ -->
-    <main class="flex-1 flex flex-col min-w-0 md:ml-64 h-screen overflow-hidden">
+    <main id="mainContent" class="flex-1 flex flex-col min-w-0 md:ml-64 h-screen overflow-hidden">
 
         <!-- Fixed header -->
         <header class="h-20 bg-white/90 backdrop-blur-md border-b border-cyan-100 flex items-center justify-between px-4 md:px-8 fixed top-0 left-0 right-0 md:left-64 z-50">
             <div class="flex items-center gap-4">
-                <button onclick="toggleSidebar()" class="p-2 rounded-lg hover:bg-cyan-50 text-cyan-600 md:hidden"><i class="fas fa-bars text-xl"></i></button>
+                <button onclick="toggleSidebar()" aria-label="Toggle navigation sidebar" class="p-2 rounded-lg hover:bg-slate-100 text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-500 transition"><i class="fas fa-bars text-xl"></i></button>
                 <div>
                     <h2 class="text-lg font-bold text-indigo-900 uppercase tracking-tight flex items-center gap-2">
                         <i class="fas fa-gamepad text-amber-500"></i> Gaming &amp; Q-Bank
@@ -1579,11 +1503,7 @@
 <div id="toast"><i id="toastIcon" class="fas"></i> <span id="toastMsg"></span></div>
 
 <script>
-// ─── SIDEBAR ───
-function toggleSidebar() {
-    document.getElementById('sidebar').classList.toggle('-translate-x-full');
-    document.getElementById('sidebarOverlay').classList.toggle('hidden');
-}
+// toggleSidebar is canonically managed by partials/admin-nav-scripts
 
 // ─── TABS ───
 function switchTab(id, btn) {
