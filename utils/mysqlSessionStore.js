@@ -98,7 +98,10 @@ class MySQLSessionStore extends session.Store {
     async touch(sid, sess, cb) {
         try {
             await this.initPromise;
-            const expires = this._getExpiresTimestamp(sess);
+            const ttl = (sess && sess.cookie && typeof sess.cookie.originalMaxAge === 'number')
+                ? sess.cookie.originalMaxAge
+                : this.ttlMs;
+            const expires = Date.now() + ttl;
             await this.db.query(
                 `UPDATE \`${this.tableName}\` SET expires = ? WHERE session_id = ?`,
                 [expires, sid]

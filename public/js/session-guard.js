@@ -29,6 +29,7 @@
     let activePendingRequestId = null;
     let concurrentCountdownInterval = null;
     let maxLifetimeWarned = false;
+    let hasBeenAuthenticated = false;
 
     // Multi-tab synchronization channel
     let broadcastChannel = null;
@@ -181,8 +182,8 @@
             });
 
             if (!res.ok) {
-                if (res.status === 401) {
-                    // Session no longer valid
+                if (res.status === 401 && hasBeenAuthenticated) {
+                    window.location.href = '/login?error=' + encodeURIComponent('Session expired. Please log in again.');
                     return;
                 }
             }
@@ -191,8 +192,13 @@
 
             // Skip handling if unauthenticated page
             if (!data.authenticated) {
+                if (hasBeenAuthenticated) {
+                    window.location.href = '/login?error=' + encodeURIComponent('Session expired. Please log in again.');
+                }
                 return;
             }
+
+            hasBeenAuthenticated = true;
 
             // 1. Server Reboot Check
             if (data.serverBootId) {

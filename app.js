@@ -166,6 +166,7 @@ app.use(session({
     store: sessionStore,
     resave: false,
     saveUninitialized: false, // Don't save uninitialized sessions
+    rolling: true, // Reset cookie expiration on every response to maintain active session
     cookie: {
         maxAge: 30 * 60 * 1000, // 30 mins Inactivity Timeout
         httpOnly: true, // Prevent XSS theft

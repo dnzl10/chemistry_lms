@@ -116,7 +116,19 @@ router.post('/keep-alive', (req, res) => {
     }
 
     if (req.session) {
+        req.session.lastActive = Date.now();
         req.session.touch();
+        return req.session.save((err) => {
+            if (err) {
+                console.error('[Session Keep-Alive Error]', err);
+                return res.status(500).json({ success: false, error: 'Failed to persist session extension' });
+            }
+            res.json({
+                success: true,
+                message: 'Session extended successfully',
+                timestamp: Date.now()
+            });
+        });
     }
 
     res.json({
