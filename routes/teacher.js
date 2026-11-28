@@ -607,10 +607,11 @@ router.get('/dashboard', isTeacher, async (req, res) => {
             WHERE c.teacher_id = ? 
               AND c.sy_id = ? 
               AND a.sy_id = ?
+              AND (a.class_id = c.class_id OR (a.class_id IS NULL AND a.teacher_id = ?))
               AND a.due_date >= CURDATE()
             ORDER BY a.due_date ASC
             LIMIT 10
-        `, [teacherId, currentSyId, currentSyId]),
+        `, [teacherId, currentSyId, currentSyId, teacherId]),
 
             db.query(`
                 SELECT u.first_name, u.last_name, u.profile_pic, MAX(sp.progress_percent) AS progress_percent, s.subject_name, s.subject_id
@@ -976,7 +977,8 @@ router.get('/class/:classId', isTeacher, async (req, res) => {
                         FROM assessments a 
                         WHERE a.topic_id = ? 
                           AND a.sy_id = ?
-                        ORDER BY a.assessment_id ASC`, [currentSyId, currentSyId, t.topic_id, currentSyId]),
+                          AND a.class_id = ?
+                        ORDER BY a.assessment_id ASC`, [currentSyId, currentSyId, t.topic_id, currentSyId, classId]),
                     db.execute(`
                         SELECT * FROM forum_topics 
                         WHERE topic_id = ? 
@@ -1327,13 +1329,22 @@ async function verifyTeacherAssessmentInCurrentSY(dbConn, teacherId, assessmentI
     }
 
     const isCreator = Number(assessment.teacher_id) === Number(teacherId);
-    if (requireOwnership && !isCreator) {
-        const err = new Error("Access denied. You do not own this assessment.");
+    let isCurrentClassTeacher = false;
+    if (assessment.class_id) {
+        const [clsRows] = await dbConn.execute(
+            `SELECT class_id FROM classes WHERE class_id = ? AND teacher_id = ? AND sy_id = ? LIMIT 1`,
+            [assessment.class_id, teacherId, Number(activeSY.sy_id)]
+        );
+        isCurrentClassTeacher = clsRows.length > 0;
+    }
+
+    if (requireOwnership && !isCreator && !isCurrentClassTeacher) {
+        const err = new Error("Access denied. You do not own this assessment or teach this class.");
         err.statusCode = 403;
         err.code = 'FORBIDDEN_OWNER';
         throw err;
     }
-    if (!isCreator) {
+    if (!isCreator && !isCurrentClassTeacher) {
         const targetSubjectId = assessment.quarter_subject_id || null;
         const [clsRows] = targetSubjectId
             ? await dbConn.execute(
@@ -2331,8 +2342,9 @@ router.post('/api/assessment', isTeacher, async (req, res) => {
             err.statusCode = 403;
             throw err;
         }
-        if (class_id) {
-            await verifyTeacherClassInCurrentSY(db, req.user.user_id, class_id, topicMeta.currentSyId);
+        const parsedClassId = class_id ? parseInt(class_id, 10) : null;
+        if (parsedClassId) {
+            await verifyTeacherClassInCurrentSY(db, req.user.user_id, parsedClassId, topicMeta.currentSyId);
         }
         const resolvedSyId = topicMeta.currentSyId;
 
@@ -2342,10 +2354,11 @@ router.post('/api/assessment', isTeacher, async (req, res) => {
 
         const [result] = await db.execute(
             `INSERT INTO assessments 
-             (sy_id, quarter_id, topic_id, assessment_name, assessment_type, total_items, duration_minutes, timer_type, is_unlocked, start_date, due_date, competitive_enabled, question_selection_mode, teacher_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (sy_id, class_id, quarter_id, topic_id, assessment_name, assessment_type, total_items, duration_minutes, timer_type, is_unlocked, start_date, due_date, competitive_enabled, question_selection_mode, teacher_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 resolvedSyId,
+                parsedClassId,
                 quarter_id || topicMeta.quarter_id || null,
                 topic_id,
                 assessment_name,
@@ -2375,17 +2388,24 @@ router.post('/api/assessment', isTeacher, async (req, res) => {
             }
         }
 
-        // Dispatch in-app notification to all enrolled students (Current SY only)
+        // Dispatch in-app notification to enrolled students of this class (Current SY only)
         if (Number(is_unlocked) !== 0) {
             try {
-                const [students] = await db.query(`
-                    SELECT DISTINCT cs.student_id, c.subject_id
-                    FROM topics t
-                    JOIN quarters q ON t.quarter_id = q.quarter_id
-                    JOIN classes c ON q.subject_id = c.subject_id AND c.sy_id = ? AND c.teacher_id = ?
-                    JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
-                    WHERE t.topic_id = ?
-                `, [resolvedSyId, req.user.user_id, topic_id]);
+                const [students] = parsedClassId
+                    ? await db.query(`
+                        SELECT DISTINCT cs.student_id, c.subject_id
+                        FROM classes c
+                        JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
+                        WHERE c.class_id = ? AND c.sy_id = ?
+                    `, [parsedClassId, resolvedSyId])
+                    : await db.query(`
+                        SELECT DISTINCT cs.student_id, c.subject_id
+                        FROM topics t
+                        JOIN quarters q ON t.quarter_id = q.quarter_id
+                        JOIN classes c ON q.subject_id = c.subject_id AND c.sy_id = ? AND c.teacher_id = ?
+                        JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
+                        WHERE t.topic_id = ?
+                    `, [resolvedSyId, req.user.user_id, topic_id]);
 
                 if (students.length > 0) {
                     const studentIds = [...new Set(students.map(s => s.student_id))];
@@ -2477,16 +2497,26 @@ router.put('/api/assessment/:aid', isTeacher, async (req, res) => {
         // If newly unlocked during edit, dispatch in-app notification (Current SY only)
         if (prevAssessment && Number(prevAssessment.is_unlocked) === 0 && (Number(is_unlocked) === 1 || is_unlocked === true)) {
             try {
-                const [rows] = await db.query(`
-                    SELECT a.assessment_id, a.assessment_name, a.assessment_type, a.due_date,
-                           cs.student_id, c.subject_id
-                    FROM assessments a
-                    JOIN topics t ON a.topic_id = t.topic_id
-                    JOIN quarters q ON t.quarter_id = q.quarter_id
-                    JOIN classes c ON q.subject_id = c.subject_id AND c.sy_id = a.sy_id AND c.teacher_id = ?
-                    JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
-                    WHERE a.assessment_id = ? AND a.sy_id = ?
-                `, [req.user.user_id, aid, prevAssessment.sy_id]);
+                const targetClassId = prevAssessment.class_id;
+                const [rows] = targetClassId
+                    ? await db.query(`
+                        SELECT a.assessment_id, a.assessment_name, a.assessment_type, a.due_date,
+                               cs.student_id, c.subject_id
+                        FROM assessments a
+                        JOIN classes c ON c.class_id = a.class_id AND c.sy_id = a.sy_id
+                        JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
+                        WHERE a.assessment_id = ? AND a.sy_id = ?
+                    `, [aid, prevAssessment.sy_id])
+                    : await db.query(`
+                        SELECT a.assessment_id, a.assessment_name, a.assessment_type, a.due_date,
+                               cs.student_id, c.subject_id
+                        FROM assessments a
+                        JOIN topics t ON a.topic_id = t.topic_id
+                        JOIN quarters q ON t.quarter_id = q.quarter_id
+                        JOIN classes c ON q.subject_id = c.subject_id AND c.sy_id = a.sy_id AND c.teacher_id = ?
+                        JOIN class_students cs ON c.class_id = cs.class_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
+                        WHERE a.assessment_id = ? AND a.sy_id = ?
+                    `, [req.user.user_id, aid, prevAssessment.sy_id]);
 
                 if (rows && rows.length > 0) {
                     const studentIds = [...new Set(rows.map(r => r.student_id))];
@@ -2631,8 +2661,11 @@ router.post('/api/assignment', isTeacher, assignmentAssetUpload.fields([
             if (firstSet) parsedGroupSetId = firstSet.group_set_id;
         }
 
+        const parsedClassId = req.body.class_id ? Number(req.body.class_id) : null;
+
         const insertParams = [
             resolvedSyId,
+            parsedClassId,
             quarter_id || topicMeta.quarter_id || null,
             topic_id,
             assessment_name,
@@ -2665,11 +2698,11 @@ router.post('/api/assignment', isTeacher, assignmentAssetUpload.fields([
 
         const [result] = await db.execute(
             `INSERT INTO assessments 
-             (sy_id, quarter_id, topic_id, assessment_name, assessment_type, total_items, duration_minutes, timer_type, is_unlocked, due_date, teacher_id,
+             (sy_id, class_id, quarter_id, topic_id, assessment_name, assessment_type, total_items, duration_minutes, timer_type, is_unlocked, due_date, teacher_id,
               category, objectives, description, instructions, format_file_path, format_file_name, sample_file_path, sample_file_name,
               allowed_extensions, max_file_size_mb, target_audience, is_group_assignment, group_set_id, group_submission_mode, group_grading_mode,
               allow_resubmission, max_attempts, allow_grace, grace_period_minutes, min_word_count, max_word_count, disallow_blank_pages)
-             VALUES (?, ?, ?, ?, 'Assignment', ?, 0, 'Global', 1, ?, ?,
+             VALUES (?, ?, ?, ?, ?, 'Assignment', ?, 0, 'Global', 1, ?, ?,
                      ?, ?, ?, ?, ?, ?, ?, ?,
                      ?, ?, ?, ?, ?, ?, ?,
                      ?, ?, ?, ?, ?, ?, ?)`,
@@ -17171,13 +17204,15 @@ router.get('/assessment/:assessment_id/configure', isTeacher, async (req, res) =
             return res.redirect('/teacher/classes?sy_blocked=1');
         }
 
-        // Fetch assessment — must belong to this teacher (or user is Admin)
+        // Fetch assessment — must belong to this teacher or their assigned class (or user is Admin)
         const isAdmin = req.user && req.user.role === 'Admin';
         const [[assessment]] = await db.execute(
             isAdmin
-                ? `SELECT * FROM assessments WHERE assessment_id = ?`
-                : `SELECT * FROM assessments WHERE assessment_id = ? AND teacher_id = ?`,
-            isAdmin ? [assessment_id] : [assessment_id, teacher_id]
+                ? `SELECT a.* FROM assessments a WHERE a.assessment_id = ?`
+                : `SELECT a.* FROM assessments a 
+                   LEFT JOIN classes c ON a.class_id = c.class_id AND c.sy_id = ?
+                   WHERE a.assessment_id = ? AND (a.teacher_id = ? OR c.teacher_id = ?)`,
+            isAdmin ? [assessment_id] : [currentSyId, assessment_id, teacher_id, teacher_id]
         );
         if (!assessment) {
             return res.status(404).render('404', {
@@ -17336,7 +17371,10 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
         const isUserAdmin = req.user && req.user.role === 'Admin';
         if (assessment.assessment_id) {
             const [[existing]] = await conn.execute(
-                'SELECT teacher_id, sy_id FROM assessments WHERE assessment_id = ?',
+                `SELECT a.teacher_id, a.sy_id, a.class_id, c.teacher_id AS class_teacher_id
+                 FROM assessments a
+                 LEFT JOIN classes c ON a.class_id = c.class_id AND c.sy_id = a.sy_id
+                 WHERE a.assessment_id = ?`,
                 [assessment.assessment_id]
             );
             if (!existing) {
@@ -17347,7 +17385,8 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
                 await conn.rollback();
                 return res.status(403).json({ success: false, error: 'This assessment belongs to another School Year and cannot be modified.' });
             }
-            if (!isUserAdmin && parseInt(existing.teacher_id) !== parseInt(teacher_id)) {
+            const canManage = isUserAdmin || parseInt(existing.teacher_id) === parseInt(teacher_id) || (existing.class_teacher_id && parseInt(existing.class_teacher_id) === parseInt(teacher_id));
+            if (!canManage) {
                 await conn.rollback();
                 return res.status(403).json({ success: false, error: 'Access denied.' });
             }
@@ -17362,6 +17401,7 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
 
         const assessmentFields = {
             sy_id: resolvedSyId,
+            class_id: assessment.class_id ? parseInt(assessment.class_id, 10) : null,
             quarter_id: assessment.quarter_id,
             topic_id: assessment.topic_id,
             assessment_name: assessment.assessment_name,
@@ -17377,13 +17417,14 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
         if (!assessment_id) {
             const [insertResult] = await conn.execute(
                 `INSERT INTO assessments
-                 (sy_id, quarter_id, topic_id, assessment_name, assessment_type, total_items,
+                 (sy_id, class_id, quarter_id, topic_id, assessment_name, assessment_type, total_items,
                   duration_minutes, timer_type, is_unlocked, due_date, teacher_id,
                   sound_bg, sound_correct, sound_wrong, sound_result_pass, sound_result_fail,
                   speech_enabled)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     assessmentFields.sy_id,
+                    assessmentFields.class_id,
                     assessmentFields.quarter_id,
                     assessmentFields.topic_id,
                     assessmentFields.assessment_name,
@@ -17406,7 +17447,7 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
         } else {
             await conn.execute(
                 `UPDATE assessments
-                 SET quarter_id = ?, topic_id = ?, assessment_name = ?,
+                 SET class_id = COALESCE(?, class_id), quarter_id = ?, topic_id = ?, assessment_name = ?,
                      assessment_type = ?, total_items = ?, duration_minutes = ?,
                      timer_type = ?, is_unlocked = ?, due_date = ?,
                      sound_bg = ?, sound_correct = ?, sound_wrong = ?,
@@ -17414,6 +17455,7 @@ router.post('/assessment/save', isTeacher, async (req, res) => {
                      speech_enabled = ?
                  WHERE assessment_id = ? AND sy_id = ?`,
                 [
+                    assessmentFields.class_id,
                     assessmentFields.quarter_id,
                     assessmentFields.topic_id,
                     assessmentFields.assessment_name,

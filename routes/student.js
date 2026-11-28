@@ -65,7 +65,7 @@ async function verifyStudentAssessmentAccess(studentId, assessmentId, syCtx) {
     }
 
     const [[asmtMeta]] = await db.query(`
-        SELECT a.assessment_id, a.sy_id, a.target_audience, a.is_unlocked,
+        SELECT a.assessment_id, a.sy_id, a.class_id, a.target_audience, a.is_unlocked,
                COALESCE(t.is_locked, 0) AS topic_is_locked,
                COALESCE(q1.is_locked, q2.is_locked, 0) AS quarter_is_locked,
                COALESCE(q1.subject_id, q2.subject_id) AS subject_id
@@ -86,6 +86,22 @@ async function verifyStudentAssessmentAccess(studentId, assessmentId, syCtx) {
         !syCtx.enrolledSubjectIds.includes(Number(asmtMeta.subject_id))
     ) {
         return { allowed: false, status: 403, error: 'Forbidden: Assessment does not belong to your Current School Year enrollment.' };
+    }
+
+    if (asmtMeta.class_id) {
+        const [[classMatch]] = await db.query(`
+            SELECT 1 AS ok
+            FROM class_students cs
+            JOIN classes c ON cs.class_id = c.class_id
+            WHERE cs.student_id = ?
+              AND cs.class_id = ?
+              AND c.sy_id = ?
+              AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
+            LIMIT 1
+        `, [studentId, asmtMeta.class_id, syCtx.currentSyId]);
+        if (!classMatch) {
+            return { allowed: false, status: 403, error: 'Forbidden: This assessment is not assigned to your class.' };
+        }
     }
 
     if (
@@ -215,7 +231,12 @@ async function recalculateProgress(studentId, subjectId, syId = null) {
               AND (t.is_locked = 0 OR t.is_locked IS NULL)
               AND a.is_unlocked = 1
               AND a.sy_id = ?
-        `, [subjectId, effSyId]);
+              AND (a.class_id IS NULL OR a.class_id IN (
+                  SELECT cs.class_id FROM class_students cs
+                  JOIN classes c ON cs.class_id = c.class_id
+                  WHERE cs.student_id = ? AND c.subject_id = ? AND (cs.sy_id IS NULL OR cs.sy_id = ?)
+              ))
+        `, [subjectId, effSyId, studentId, subjectId, effSyId]);
 
         const [[{ totalMaterials }]] = await db.query(`
             SELECT COUNT(*) AS totalMaterials
@@ -352,6 +373,7 @@ router.get('/dashboard', async (req, res) => {
                 WHERE a.sy_id = ?
                   AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
                   AND cs.class_id IN (?)
+                  AND (a.class_id = cs.class_id OR a.class_id IS NULL)
                   AND (a.assessment_type IS NULL OR LOWER(a.assessment_type) != 'assignment')
                   AND a.is_unlocked = 1
                   AND (t.is_locked = 0 OR t.is_locked IS NULL)
@@ -477,6 +499,7 @@ router.get('/dashboard', async (req, res) => {
                 WHERE a.sy_id = ?
                   AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
                   AND cs.class_id IN (?)
+                  AND (a.class_id = cs.class_id OR a.class_id IS NULL)
                   AND a.due_date IS NOT NULL
                   AND a.is_unlocked = 1
                   AND (t.is_locked = 0 OR t.is_locked IS NULL)
@@ -2564,7 +2587,7 @@ router.get('/subjects/open/:id', async (req, res) => {
               AND lm.sy_id = ?
         `, [subjectId, studentSyId]);
 
-        // 5. GET ASSESSMENTS (Strictly Current SY + Audience Scope)
+        // 5. GET ASSESSMENTS (Strictly Current SY + Class & Audience Scope)
         const [assessmentsRaw] = await db.query(`
             SELECT a.*
             FROM assessments a
@@ -2572,7 +2595,7 @@ router.get('/subjects/open/:id', async (req, res) => {
             JOIN quarters q ON COALESCE(a.quarter_id, t.quarter_id) = q.quarter_id
             WHERE q.subject_id = ?
               AND a.sy_id = ?
-              AND (
+              AND (a.class_id = ? OR (a.class_id IS NULL AND (
                   a.target_audience IS NULL
                   OR a.target_audience = 'everyone'
                   OR a.target_audience = ''
@@ -2582,9 +2605,9 @@ router.get('/subjects/open/:id', async (req, res) => {
                   OR (a.target_audience = 'students' AND EXISTS (
                       SELECT 1 FROM assignment_audiences aa WHERE aa.assessment_id = a.assessment_id AND aa.student_id = ?
                   ))
-              )
+              )))
             ORDER BY a.due_date ASC
-        `, [subjectId, studentSyId, enrolledClassId, studentId]);
+        `, [subjectId, studentSyId, enrolledClassId, enrolledClassId, studentId]);
 
         // 6. GET ANNOUNCEMENTS (Strictly Current SY + Enrolled Class/Subject)
         const [announcementsRaw] = await db.query(`
