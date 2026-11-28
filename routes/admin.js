@@ -3123,11 +3123,14 @@ router.post('/am/school-years/:id/status', requireAdmin, async (req, res) => {
 // Delete a school year and all linked classes/enrollments.
 // ─────────────────────────────────────────────────────────────────────────────
 router.delete('/am/school-years/:id', requireAdmin, async (req, res) => {
+    let conn;
     try {
         const syId = parseInt(req.params.id, 10);
         if (isNaN(syId)) return res.json({ success: false, message: 'Invalid school year ID.' });
 
-        const [[sy]] = await db.query(
+        conn = await db.getConnection();
+
+        const [[sy]] = await conn.query(
             `SELECT sy_id, sy_range, is_active FROM school_years WHERE sy_id = ?`, [syId]
         );
         if (!sy) return res.json({ success: false, message: 'School year not found.' });
@@ -3136,10 +3139,69 @@ router.delete('/am/school-years/:id', requireAdmin, async (req, res) => {
         if (sy.is_active)
             return res.json({ success: false, message: 'Cannot delete the currently active school year. Activate another one first.' });
 
-        // Delete class_students and classes linked to this SY first (FK constraints)
-        await db.query(`DELETE FROM class_students WHERE sy_id = ?`, [syId]);
-        await db.query(`DELETE FROM classes WHERE sy_id = ?`, [syId]);
-        await db.query(`DELETE FROM school_years WHERE sy_id = ?`, [syId]);
+        await conn.beginTransaction();
+
+        // 1. Fetch all class IDs linked to this school year
+        const [classRows] = await conn.query(`SELECT class_id FROM classes WHERE sy_id = ?`, [syId]);
+        const classIds = classRows.map(r => r.class_id);
+
+        // 2. Delete announcements linked to these classes or directly to this school year (FK: announcements_ibfk_1)
+        if (classIds.length > 0) {
+            await conn.query(`DELETE FROM announcements WHERE class_id IN (?) OR sy_id = ?`, [classIds, syId]);
+        } else {
+            await conn.query(`DELETE FROM announcements WHERE sy_id = ?`, [syId]);
+        }
+
+        // 3. Delete class student enrollments (FK constraints: class_students_ibfk_1 and fk_student_sy)
+        if (classIds.length > 0) {
+            await conn.query(`DELETE FROM class_students WHERE class_id IN (?) OR sy_id = ?`, [classIds, syId]);
+        } else {
+            await conn.query(`DELETE FROM class_students WHERE sy_id = ?`, [syId]);
+        }
+
+        // 4. Delete calendar events linked to these classes or this school year
+        try {
+            if (classIds.length > 0) {
+                await conn.query(`DELETE FROM calendar_events WHERE class_id IN (?) OR sy_id = ?`, [classIds, syId]);
+            } else {
+                await conn.query(`DELETE FROM calendar_events WHERE sy_id = ?`, [syId]);
+            }
+        } catch (_) {}
+
+        // 5. Clean up assessments and their score/ticket dependencies for this school year
+        const [syAssessRows] = await conn.query(`SELECT assessment_id FROM assessments WHERE sy_id = ?`, [syId]);
+        const syAssessIds = syAssessRows.map(r => r.assessment_id);
+        if (syAssessIds.length > 0) {
+            try {
+                const [scoreRows] = await conn.query(`SELECT score_id FROM student_scores WHERE assessment_id IN (?)`, [syAssessIds]);
+                const scoreIds = scoreRows.map(r => r.score_id);
+                await conn.query(`DELETE FROM elementa_assessment_questions WHERE assessment_id IN (?)`, [syAssessIds]);
+                await conn.query(`DELETE FROM elementa_assessment_tickets WHERE assessment_id IN (?)`, [syAssessIds]);
+                if (scoreIds.length > 0) {
+                    await conn.query(`DELETE FROM student_responses WHERE score_id IN (?)`, [scoreIds]);
+                    await conn.query(`DELETE FROM student_scores WHERE score_id IN (?)`, [scoreIds]);
+                }
+            } catch (_) {}
+            await conn.query(`DELETE FROM assessments WHERE assessment_id IN (?)`, [syAssessIds]);
+        }
+
+        // 6. Delete class forum topics and unlink school year from general forum topics & content
+        try {
+            if (classIds.length > 0) {
+                await conn.query(`DELETE FROM forum_topics WHERE class_id IN (?)`, [classIds]);
+            }
+            await conn.query(`UPDATE forum_topics SET sy_id = NULL WHERE sy_id = ?`, [syId]);
+            await conn.query(`UPDATE learning_materials SET sy_id = NULL WHERE sy_id = ?`, [syId]);
+            await conn.query(`UPDATE elementa_questions SET sy_id = NULL WHERE sy_id = ?`, [syId]);
+        } catch (_) {}
+
+        // 7. Delete classes linked to this SY
+        await conn.query(`DELETE FROM classes WHERE sy_id = ?`, [syId]);
+
+        // 8. Delete the school year
+        await conn.query(`DELETE FROM school_years WHERE sy_id = ?`, [syId]);
+
+        await conn.commit();
 
         await logActivity(req.user.user_id, 'Admin', 'DELETE_SCHOOL_YEAR',
             `Deleted school year: ${sy.sy_range}`);
@@ -3147,8 +3209,13 @@ router.delete('/am/school-years/:id', requireAdmin, async (req, res) => {
         return res.json({ success: true });
 
     } catch (err) {
+        if (conn) {
+            try { await conn.rollback(); } catch (_) {}
+        }
         console.error('[AM Delete SY Error]', err);
         return res.json({ success: false, message: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
