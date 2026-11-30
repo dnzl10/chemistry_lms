@@ -567,9 +567,10 @@
 
                                 <!-- Passing filter -->
                                 <div class="flex items-center gap-2 mb-4 flex-wrap">
-                                    <span onclick="setDossierFilter('all', this)"   class="filter-pill fp-active">All</span>
-                                    <span onclick="setDossierFilter('pass', this)"  class="filter-pill">Passing (≥75%)</span>
-                                    <span onclick="setDossierFilter('fail', this)"  class="filter-pill">Failing (&lt;75%)</span>
+                                    <span onclick="setDossierFilter('all', this)"   class="filter-pill fp-active cursor-pointer">All</span>
+                                    <span onclick="setDossierFilter('pass', this)"  class="filter-pill cursor-pointer">Passing (≥75%)</span>
+                                    <span onclick="setDossierFilter('fail', this)"  class="filter-pill cursor-pointer">Failing (&lt;75%)</span>
+                                    <span onclick="setDossierFilter('pending', this)" class="filter-pill cursor-pointer">Pending (No Submissions)</span>
                                 </div>
 
                                 <div class="tbl-wrap rounded-xl border border-slate-100">
@@ -914,7 +915,8 @@ function applyDossierFilters() {
         var matchSearch = !q || r.dataset.search.includes(q);
         var matchStatus = _dossierFilter === 'all' ||
             (_dossierFilter === 'pass' && r.dataset.status === 'pass') ||
-            (_dossierFilter === 'fail' && r.dataset.status === 'fail');
+            (_dossierFilter === 'fail' && r.dataset.status === 'fail') ||
+            (_dossierFilter === 'pending' && r.dataset.status === 'pending');
         var matchClass = selectedClass === 'all' || r.dataset.classId === selectedClass;
 
         var show = matchSearch && matchStatus && matchClass;

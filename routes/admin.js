@@ -9268,20 +9268,35 @@ router.get('/reports_monitoring', requireAdmin, async (req, res) => {
                 c.class_id, c.class_name,
                 s.subject_name, s.semester,
                 CONCAT(t.first_name, ' ', t.last_name) AS teacher_name,
-                COUNT(DISTINCT smi.interaction_id) AS interactionCount,
-                AVG(COALESCE(sg.grade_percent, (ss.score_obtained / NULLIF(ss.total_possible_score, 0)) * 100)) AS compositeAvg
+                (
+                    SELECT COUNT(DISTINCT smi.interaction_id)
+                    FROM student_material_interactions smi
+                    JOIN learning_materials lm ON lm.material_id = smi.material_id
+                    JOIN topics tp ON tp.topic_id = lm.topic_id
+                    JOIN quarters q ON q.quarter_id = tp.quarter_id
+                    WHERE smi.student_id = u.user_id
+                      AND q.subject_id = c.subject_id
+                      AND smi.interacted_at >= ? AND smi.interacted_at <= ?
+                ) AS interactionCount,
+                (
+                    SELECT AVG((ss.score_obtained / NULLIF(ss.total_possible_score, 0)) * 100)
+                    FROM student_scores ss
+                    JOIN assessments a ON a.assessment_id = ss.assessment_id
+                    JOIN topics tp ON tp.topic_id = a.topic_id
+                    JOIN quarters q ON q.quarter_id = tp.quarter_id
+                    WHERE ss.student_id = u.user_id
+                      AND ss.score_obtained IS NOT NULL
+                      AND q.subject_id = c.subject_id
+                      AND (a.class_id = c.class_id OR a.class_id IS NULL)
+                ) AS compositeAvg
             FROM users u
             JOIN class_students cs ON cs.student_id = u.user_id
             JOIN classes c ON c.class_id = cs.class_id AND c.sy_id = ?
             JOIN subjects s ON s.subject_id = c.subject_id
             LEFT JOIN users t ON t.user_id = c.teacher_id
-            LEFT JOIN elementa_student_grades sg ON sg.student_id = u.user_id AND (sg.class_id = c.class_id OR sg.class_id IS NULL)
-            LEFT JOIN student_scores ss ON ss.student_id = u.user_id AND ss.score_obtained IS NOT NULL
-            LEFT JOIN student_material_interactions smi ON smi.student_id = u.user_id AND smi.interacted_at >= ? AND smi.interacted_at <= ?
             WHERE u.role = 'Student'
-            GROUP BY u.user_id, c.class_id, s.subject_id, t.user_id
             ORDER BY c.class_name ASC, u.last_name ASC, u.first_name ASC
-        `, [selectedSY.sy_id, selectedSY.start_date, selectedSY.end_date]);
+        `, [selectedSY.start_date, selectedSY.end_date, selectedSY.sy_id]);
 
         // Unique classes for Student Dossier filtering
         const dossierClassesMap = new Map();
