@@ -826,6 +826,7 @@ router.get('/dashboard', async (req, res) => {
                     JOIN subjects s ON q.subject_id = s.subject_id
                     WHERE a.sy_id = ?
                       AND q.subject_id IN (?)
+                      AND (a.class_id IS NULL OR a.class_id IN (?))
                       AND a.is_unlocked = 1
                       AND (t.is_locked = 0 OR t.is_locked IS NULL)
                       AND (q.is_locked = 0 OR q.is_locked IS NULL)
@@ -848,7 +849,7 @@ router.get('/dashboard', async (req, res) => {
                 targetSyId, enrolledSubjectIds, enrolledClassIds, targetSyId,
                 targetSyId, enrolledClassIds, enrolledSubjectIds,
                 targetSyId, enrolledSubjectIds,
-                targetSyId, enrolledSubjectIds, enrolledClassIds, studentId
+                targetSyId, enrolledSubjectIds, enrolledClassIds, enrolledClassIds, studentId
             ]);
         };
 
