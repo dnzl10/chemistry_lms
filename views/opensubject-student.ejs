@@ -78,6 +78,9 @@
             background: #0891b2 !important;
             color: #ffffff !important;
         }
+        .tab-badge.hidden {
+            display: none !important;
+        }
 
         .tab-panel { animation: fadeIn 0.2s ease; }
         @keyframes fadeIn {
@@ -1107,7 +1110,7 @@
                                         class="tab-pill <%= ti === 0 ? 'active' : '' %> inline-flex items-center gap-1.5">
                                         <i class="fas <%= tab.icon %> mr-0.5" style="font-size:12px;"></i>
                                         <span><%= tab.label %></span>
-                                        <span class="tab-badge" id="<%= tabId %>-badge-<%= tab.key %>"><%= tab.count %></span>
+                                        <span class="tab-badge <%= tab.count > 0 ? '' : 'hidden' %>" id="<%= tabId %>-badge-<%= tab.key %>"><%= tab.count %></span>
                                     </button>
                                     <% }) %>
                                 </div>
@@ -2490,7 +2493,11 @@
                 const badge = document.getElementById(`${tabId}-badge-links`);
                 if (badge) {
                     let count = parseInt(badge.textContent.trim(), 10) || 0;
-                    if (count > 0) badge.textContent = count - 1;
+                    if (count > 0) {
+                        const newCount = count - 1;
+                        badge.textContent = newCount;
+                        if (newCount <= 0) badge.classList.add('hidden');
+                    }
                 }
             }
         });
@@ -2524,7 +2531,11 @@
                         const badge = document.getElementById(`${tabId}-badge-resources`);
                         if (badge) {
                             let count = parseInt(badge.textContent.trim(), 10) || 0;
-                            if (count > 0) badge.textContent = count - 1;
+                            if (count > 0) {
+                                const newCount = count - 1;
+                                badge.textContent = newCount;
+                                if (newCount <= 0) badge.classList.add('hidden');
+                            }
                         }
                     }
                 }
