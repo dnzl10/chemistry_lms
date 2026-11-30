@@ -5168,14 +5168,14 @@ router.post('/am/classes/:id/migrate', requireAdmin, async (req, res) => {
 
         // Fetch source and target class details
         const [[sourceClass]] = await db.query(`
-            SELECT c.class_id, c.class_name, c.teacher_id, s.subject_name
+            SELECT c.class_id, c.class_name, c.teacher_id, c.subject_id, s.subject_name
             FROM classes c
             LEFT JOIN subjects s ON s.subject_id = c.subject_id
             WHERE c.class_id = ?
         `, [sourceClassId]);
 
         const [[targetClass]] = await db.query(`
-            SELECT c.class_id, c.class_name, c.teacher_id, c.sy_id, c.max_capacity,
+            SELECT c.class_id, c.class_name, c.teacher_id, c.subject_id, c.sy_id, c.max_capacity,
                    COALESCE(c.enrollment_start, IF(s.semester = 2, sy.sem2_enrollment_start, sy.sem1_enrollment_start)) AS enrollment_start,
                    COALESCE(c.enrollment_end,   IF(s.semester = 2, sy.sem2_enrollment_end,   sy.sem1_enrollment_end))   AS enrollment_end,
                    s.subject_name, s.semester,
