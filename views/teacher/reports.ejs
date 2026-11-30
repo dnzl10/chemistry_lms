@@ -1104,17 +1104,24 @@
                                             </select>
                                         </div>
 
-                                        <!-- Action Buttons: Open Gradebook Weighting & Export Modal -->
+                                        <!-- Action Buttons: Master Gradebook Policy & Direct Exports -->
                                         <button type="button"
-                                            class="btn btn-rose btn-sm shadow-sm hover:shadow transition flex items-center gap-1.5 font-bold"
-                                            onclick="openGradebookWeightModal('pdf')"
-                                            title="Configure gradebook weights &amp; export Landscape PDF Gradebook">
+                                            class="btn btn-outline btn-sm shadow-2xs hover:bg-violet-50 hover:text-violet-700 hover:border-violet-300 transition flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer"
+                                            onclick="openGradebookPolicyModal()"
+                                            title="View Institutional Gradebook Weighting Policy (DepEd Order No. 8)">
+                                            <i class="fas fa-scale-balanced text-violet-600"></i>
+                                            <span>Policy (<%= (locals.activeSY && activeSY.weight_lms !== undefined) ? Number(activeSY.weight_lms) : 80 %>/<%= (locals.activeSY && activeSY.weight_att !== undefined) ? Number(activeSY.weight_att) : 20 %>)</span>
+                                        </button>
+                                        <button type="button"
+                                            class="btn btn-rose btn-sm shadow-sm hover:shadow transition flex items-center gap-1.5 font-bold cursor-pointer"
+                                            onclick="exportMasterGradebook('pdf')"
+                                            title="Export Landscape PDF Gradebook (Using Institutional DepEd Weights)">
                                             <i class="fas fa-file-pdf"></i> PDF
                                         </button>
                                         <button type="button"
-                                            class="btn btn-emerald btn-sm shadow-sm hover:shadow transition flex items-center gap-1.5 font-bold"
-                                            onclick="openGradebookWeightModal('excel')"
-                                            title="Configure gradebook weights &amp; export DepEd Excel Gradebook (.xlsx)">
+                                            class="btn btn-emerald btn-sm shadow-sm hover:shadow transition flex items-center gap-1.5 font-bold cursor-pointer"
+                                            onclick="exportMasterGradebook('excel')"
+                                            title="Export DepEd Excel Gradebook (.xlsx) (Using Institutional DepEd Weights)">
                                             <i class="fas fa-file-excel"></i> Excel
                                         </button>
                                     </div>
@@ -2115,23 +2122,36 @@
     <!-- ════════════════════════════════════════════════════════════════ -->
     <!-- MASTER GRADEBOOK WEIGHTING & GRADING FORMULA MODAL               -->
     <!-- ════════════════════════════════════════════════════════════════ -->
+    <%
+        const polWeightAsmt = (locals.activeSY && activeSY.weight_asmt !== undefined && activeSY.weight_asmt !== null) ? Number(activeSY.weight_asmt) : 30;
+        const polWeightAsgn = (locals.activeSY && activeSY.weight_asgn !== undefined && activeSY.weight_asgn !== null) ? Number(activeSY.weight_asgn) : 30;
+        const polWeightForum = (locals.activeSY && activeSY.weight_forum !== undefined && activeSY.weight_forum !== null) ? Number(activeSY.weight_forum) : 10;
+        const polWeightSim = (locals.activeSY && activeSY.weight_sim !== undefined && activeSY.weight_sim !== null) ? Number(activeSY.weight_sim) : 20;
+        const polWeightSyllabus = (locals.activeSY && activeSY.weight_syllabus !== undefined && activeSY.weight_syllabus !== null) ? Number(activeSY.weight_syllabus) : 10;
+        const polWeightLms = (locals.activeSY && activeSY.weight_lms !== undefined && activeSY.weight_lms !== null) ? Number(activeSY.weight_lms) : 80;
+        const polWeightAtt = (locals.activeSY && activeSY.weight_att !== undefined && activeSY.weight_att !== null) ? Number(activeSY.weight_att) : 20;
+        const polWeightQ1 = (locals.activeSY && activeSY.weight_q1 !== undefined && activeSY.weight_q1 !== null) ? Number(activeSY.weight_q1) : 50;
+        const polWeightQ2 = (locals.activeSY && activeSY.weight_q2 !== undefined && activeSY.weight_q2 !== null) ? Number(activeSY.weight_q2) : 50;
+        const polPassingThreshold = (locals.activeSY && activeSY.passing_threshold) ? Number(activeSY.passing_threshold) : 75;
+        const polSyName = (locals.activeSY && (activeSY.sy_name || activeSY.sy_range)) ? (activeSY.sy_name || activeSY.sy_range) : 'Current School Year';
+    %>
     <div id="gradebookWeightModal" class="modal-backdrop">
-        <div class="modal-card" style="max-width:640px">
+        <div class="modal-card" style="max-width:680px">
             <div class="modal-header">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-violet-100 flex items-center justify-center">
-                        <i class="fas fa-scale-balanced text-violet-600 text-sm"></i>
+                    <div class="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-scale-balanced text-violet-600 text-base"></i>
                     </div>
                     <div>
-                        <p id="gbWeightModalTitle" class="text-sm font-black text-indigo-900">Configure Gradebook
-                            Weighting — PDF Export</p>
-                        <p class="text-[10px] text-slate-400 font-bold">Assign percentage weights for LMS Avg
-                            (Assessments, Assignments, Forums, Simulations, Syllabus) &amp; Final Grade (LMS Avg +
-                            Attendance)</p>
+                        <div class="flex items-center gap-2">
+                            <p id="gbWeightModalTitle" class="text-sm font-black text-indigo-900">Institutional Gradebook Policy — DepEd Standard</p>
+                            <span class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200">Official Standard</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 font-bold">Standardized grading weights and calculation rules configured by Academic Administration for SY <%= polSyName %></p>
                     </div>
                 </div>
                 <button onclick="closeModal('gradebookWeightModal')"
-                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-100 hover:text-rose-500 flex items-center justify-center transition text-slate-500">
+                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-100 hover:text-rose-500 flex items-center justify-center transition text-slate-500 cursor-pointer">
                     <i class="fas fa-times text-sm"></i>
                 </button>
             </div>
@@ -2139,119 +2159,81 @@
             <input type="hidden" id="gbWeightExportFormat" value="pdf">
 
             <div class="modal-body space-y-4">
-                <!-- Active Scope Summary Bar -->
-                <div
-                    class="bg-gradient-to-r from-violet-50 via-indigo-50/70 to-sky-50 border border-violet-200/80 rounded-xl p-3 flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2.5">
-                        <div
-                            class="w-8 h-8 rounded-lg bg-violet-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs flex-shrink-0">
-                            <i class="fas fa-book-bookmark"></i>
-                        </div>
-                        <div>
-                            <span class="text-[9px] font-black text-violet-700 uppercase tracking-wider block">Active
-                                Export Scope</span>
-                            <p id="gbWeightScopeSummary" class="text-xs font-black text-indigo-950">All My Classes • All
-                                Quarters • All Standings</p>
-                        </div>
+                <!-- Institutionally Locked Policy Callout Banner -->
+                <div class="bg-gradient-to-r from-violet-50 via-indigo-50/70 to-sky-50 border border-violet-200/90 rounded-2xl p-3.5 flex items-start gap-3 shadow-2xs">
+                    <div class="w-8 h-8 rounded-xl bg-violet-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs flex-shrink-0 mt-0.5">
+                        <i class="fas fa-lock"></i>
                     </div>
-                    <div class="flex flex-wrap gap-1 justify-end">
-                        <button type="button" onclick="applyGradebookWeightPreset(30, 30, 10, 20, 10, 80, 20, 50, 50)"
-                            class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white hover:bg-violet-100 text-violet-700 border border-violet-200 transition cursor-pointer"
-                            title="Reset to Default (30/30/10/20/10 LMS Avg, 80/20 Final, 50/50 Semestral)">
-                            Default (80/20 • 50/50)
-                        </button>
-                        <button type="button" onclick="applyGradebookWeightPreset(40, 25, 10, 15, 10, 80, 20, 50, 50)"
-                            class="text-[10px] font-bold px-2 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
-                            title="40% Assessment Weight Preset (40/25/10/15/10 LMS Avg, 80/20 Final, 50/50 Semestral)">
-                            40% Assessment
-                        </button>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-violet-900">Institutionally Locked Policy</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">DepEd Order No. 8, s. 2015</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">Single Source of Truth</span>
+                        </div>
+                        <p class="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
+                            Grading criteria and weight distribution are institutionally established across all chemistry sections. This ensures academic integrity, standardizes Senior High School evaluation, and maintains objective prerequisite gating for Chemistry 2 (≥ <%= polPassingThreshold %>%). To request policy adjustments, please coordinate with the Academic Administrator.
+                        </p>
                     </div>
                 </div>
 
-                <!-- PART 1: LMS Coursework Average (LMS Avg) Component Weights -->
+                <!-- Active Scope Summary Bar -->
+                <div class="bg-slate-50/90 border border-slate-200/90 rounded-xl px-3 py-2 flex items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2 text-slate-500 font-bold">
+                        <i class="fas fa-filter text-slate-400"></i>
+                        <span>Active Filter Context:</span>
+                    </div>
+                    <span id="gbWeightScopeSummary" class="font-black text-indigo-950 truncate">All My Classes • All Quarters • All Standings</span>
+                </div>
+
+                <!-- PART 1: LMS Coursework Average Breakdown (100% Total) -->
                 <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-3">
                     <div class="flex items-center justify-between">
                         <div>
                             <p class="text-xs font-black text-indigo-950 flex items-center gap-1.5">
                                 <i class="fas fa-calculator text-violet-600"></i>
-                                1. LMS Coursework Average (<span class="font-mono text-violet-700">LMS Avg</span>)
-                                Breakdown
+                                1. LMS Coursework Average (<span class="font-mono text-violet-700">LMS Avg</span>) Breakdown
                             </p>
-                            <p class="text-[10px] text-slate-500 mt-0.5">Each component contributes <span
-                                    class="font-bold text-slate-700">Component Grade × Weight %</span> toward the
-                                student's <span class="font-bold text-slate-700">LMS Avg</span>.</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Component breakdown contributing toward the student's 100% LMS Coursework Average.</p>
                         </div>
-                        <span id="gbLmsWeightTotalBadge"
-                            class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
+                        <span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
                             Total: 100%
                         </span>
                     </div>
 
                     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightAsmt"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Assessments</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5 truncate">Written Works</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightAsmt" min="0" max="100" step="1" value="30"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-violet-500 pr-6">
-                                <span class="absolute right-2 text-xs font-black text-slate-400">%</span>
-                            </div>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-2.5 text-center shadow-2xs">
+                            <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block">Assessments</span>
+                            <p class="text-[9px] text-slate-400 truncate mb-1">Written Works</p>
+                            <span class="inline-block text-base font-black text-violet-700"><%= polWeightAsmt %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightAsgn"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Assignments</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5 truncate">Perf. Tasks</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightAsgn" min="0" max="100" step="1" value="30"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-violet-500 pr-6">
-                                <span class="absolute right-2 text-xs font-black text-slate-400">%</span>
-                            </div>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-2.5 text-center shadow-2xs">
+                            <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block">Assignments</span>
+                            <p class="text-[9px] text-slate-400 truncate mb-1">Perf. Tasks</p>
+                            <span class="inline-block text-base font-black text-violet-700"><%= polWeightAsgn %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightForum"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Forums
-                                Done</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5 truncate">Discussions</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightForum" min="0" max="100" step="1" value="10"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-violet-500 pr-6">
-                                <span class="absolute right-2 text-xs font-black text-slate-400">%</span>
-                            </div>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-2.5 text-center shadow-2xs">
+                            <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block">Forums Done</span>
+                            <p class="text-[9px] text-slate-400 truncate mb-1">Discussions</p>
+                            <span class="inline-block text-base font-black text-violet-700"><%= polWeightForum %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightSim"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Simulations</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5 truncate">Labs &amp; Quizzes</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightSim" min="0" max="100" step="1" value="20"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-violet-500 pr-6">
-                                <span class="absolute right-2 text-xs font-black text-slate-400">%</span>
-                            </div>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-2.5 text-center shadow-2xs">
+                            <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block">Simulations</span>
+                            <p class="text-[9px] text-slate-400 truncate mb-1">Labs &amp; Quizzes</p>
+                            <span class="inline-block text-base font-black text-violet-700"><%= polWeightSim %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5 col-span-2 sm:col-span-1">
-                            <label for="gbWeightSyllabus"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Syllabus</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5 truncate">Topic Progress</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightSyllabus" min="0" max="100" step="1" value="10"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-violet-500 pr-6">
-                                <span class="absolute right-2 text-xs font-black text-slate-400">%</span>
-                            </div>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-2.5 text-center shadow-2xs col-span-2 sm:col-span-1">
+                            <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block">Syllabus</span>
+                            <p class="text-[9px] text-slate-400 truncate mb-1">Topic Progress</p>
+                            <span class="inline-block text-base font-black text-violet-700"><%= polWeightSyllabus %>%</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- PART 2: Composite Final Grade (LMS Avg + Attendance Percentage) -->
+                <!-- PART 2: Composite Final Grade Computation (100% Total) -->
                 <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-3">
                     <div class="flex items-center justify-between">
                         <div>
@@ -2259,47 +2241,33 @@
                                 <i class="fas fa-award text-indigo-600"></i>
                                 2. Composite <span class="font-mono text-indigo-700">Final Grade</span> Computation
                             </p>
-                            <p class="text-[10px] text-slate-500 mt-0.5">Combines the <span
-                                    class="font-bold text-slate-700">LMS Avg</span> result (Part 1) and <span
-                                    class="font-bold text-slate-700">Attendance Percentage</span> into the student's
-                                Final Grade.</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Combines the <span class="font-bold text-slate-700">LMS Avg</span> and <span class="font-bold text-slate-700">Attendance Percentage</span> into the student's Final Grade.</p>
                         </div>
-                        <span id="gbFinalWeightTotalBadge"
-                            class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
+                        <span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
                             Total: 100%
                         </span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightLms"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">LMS Avg
-                                Weight</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5">Total LMS Avg Result from Part 1</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightLms" min="0" max="100" step="1" value="80"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-indigo-500 pr-7">
-                                <span class="absolute right-2.5 text-xs font-black text-slate-400">%</span>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">LMS Coursework Avg</span>
+                                <p class="text-[9px] text-slate-400">Total LMS result from Part 1</p>
                             </div>
+                            <span class="text-lg font-black text-indigo-700"><%= polWeightLms %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightAtt"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Attendance
-                                Weight</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5">Student Roll-Call Attendance Percentage</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightAtt" min="0" max="100" step="1" value="20"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-indigo-500 pr-7">
-                                <span class="absolute right-2.5 text-xs font-black text-slate-400">%</span>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Attendance Rate</span>
+                                <p class="text-[9px] text-slate-400">Student roll-call attendance percentage</p>
                             </div>
+                            <span class="text-lg font-black text-indigo-700"><%= polWeightAtt %>%</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- PART 3: DepEd Semestral Final Grade & Chem 2 Prerequisite Weighting -->
+                <!-- PART 3: Semestral Grade & Chem 2 Prerequisite Weighting (100% Total) -->
                 <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-3">
                     <div class="flex items-center justify-between">
                         <div>
@@ -2307,78 +2275,67 @@
                                 <i class="fas fa-graduation-cap text-emerald-600"></i>
                                 3. Semestral Grade &amp; Chem 2 Prerequisite Weighting
                             </p>
-                            <p class="text-[10px] text-slate-500 mt-0.5">Apportions weight between <span class="font-bold text-slate-700">Quarter 1</span> and <span class="font-bold text-slate-700">Quarter 2</span> (Senior High School Semestral Final Grade). Prerequisite rule: Passing Chemistry 1 (Threshold: &ge; <%= (locals.activeSY && activeSY.passing_threshold) ? activeSY.passing_threshold : 75 %>%) qualifies student for Chemistry 2.</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Quarter weighting for Senior High School Semestral Grade. Passing Threshold: &ge; <%= polPassingThreshold %>%. Prerequisite rule: Passing Chemistry 1 qualifies student for Chemistry 2.</p>
                         </div>
-                        <span id="gbSemWeightTotalBadge"
-                            class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
+                        <span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0">
                             Total: 100%
                         </span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightQ1"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Quarter 1 Weight</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5">Q1 Final Composite Grade Contribution</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightQ1" min="0" max="100" step="1" value="50"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-emerald-500 pr-7">
-                                <span class="absolute right-2.5 text-xs font-black text-slate-400">%</span>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Quarter 1 Weight</span>
+                                <p class="text-[9px] text-slate-400">Q1 Composite Grade Contribution</p>
                             </div>
+                            <span class="text-lg font-black text-emerald-700"><%= polWeightQ1 %>%</span>
                         </div>
 
-                        <div class="bg-white border border-slate-200 rounded-xl p-2.5">
-                            <label for="gbWeightQ2"
-                                class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Quarter 2 Weight</label>
-                            <p class="text-[9px] text-slate-400 mb-1.5">Q2 Final Composite Grade Contribution</p>
-                            <div class="relative flex items-center">
-                                <input type="number" id="gbWeightQ2" min="0" max="100" step="1" value="50"
-                                    oninput="updateGradebookWeightTotals()"
-                                    class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-black text-indigo-950 focus:outline-none focus:border-emerald-500 pr-7">
-                                <span class="absolute right-2.5 text-xs font-black text-slate-400">%</span>
+                        <div class="bg-white border border-slate-200/90 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-600 uppercase tracking-wider block">Quarter 2 Weight</span>
+                                <p class="text-[9px] text-slate-400">Q2 Composite Grade Contribution</p>
                             </div>
+                            <span class="text-lg font-black text-emerald-700"><%= polWeightQ2 %>%</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Live Formula Preview & Validation Notice -->
-                <div class="bg-indigo-950 text-white rounded-xl p-3 space-y-1.5">
+                <!-- Active Grading Formula Preview Block -->
+                <div class="bg-indigo-950 text-white rounded-xl p-3.5 space-y-2 shadow-sm">
                     <div class="flex items-center justify-between">
-                        <span
-                            class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                            <i class="fas fa-wand-magic-sparkles"></i> Active Grading Formula Preview
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                            <i class="fas fa-wand-magic-sparkles"></i> Active DepEd Grading Formula
                         </span>
-                        <span class="text-[10px] text-slate-300 font-semibold">Passing Threshold: &ge; <%= (locals.activeSY && activeSY.passing_threshold) ? activeSY.passing_threshold : 75 %>%</span>
+                        <span class="text-[10px] text-slate-300 font-semibold">Passing Gate: &ge; <%= polPassingThreshold %>%</span>
                     </div>
-                    <p id="gbFormulaPreviewLms" class="text-[11px] font-mono text-slate-200">
-                        LMS Avg = (30% × Assessments) + (30% × Assignments) + (10% × Forums) + (20% × Simulations) +
-                        (10% × Syllabus)
+                    <p class="text-[11px] font-mono text-slate-200">
+                        LMS Avg = (<%= polWeightAsmt %>% × Assessments) + (<%= polWeightAsgn %>% × Assignments) + (<%= polWeightForum %>% × Forums) + (<%= polWeightSim %>% × Simulations) + (<%= polWeightSyllabus %>% × Syllabus)
                     </p>
-                    <p id="gbFormulaPreviewFinal" class="text-[11px] font-mono text-amber-300 font-bold">
-                        Final Grade = (80% × LMS Avg) + (20% × Attendance)
+                    <p class="text-[11px] font-mono text-amber-300 font-bold">
+                        Final Grade = (<%= polWeightLms %>% × LMS Avg) + (<%= polWeightAtt %>% × Attendance)
                     </p>
-                    <p id="gbFormulaPreviewSemestral" class="text-[11px] font-mono text-emerald-300 font-bold">
-                        Semestral Grade = (50% × Quarter 1) + (50% × Quarter 2) → Chem 2 Eligibility (&ge; <%= (locals.activeSY && activeSY.passing_threshold) ? activeSY.passing_threshold : 75 %>%)
+                    <p class="text-[11px] font-mono text-emerald-300 font-bold">
+                        Semestral Grade = (<%= polWeightQ1 %>% × Quarter 1) + (<%= polWeightQ2 %>% × Quarter 2) &rarr; Chem 2 Eligibility (&ge; <%= polPassingThreshold %>%)
                     </p>
-                </div>
-
-                <div id="gbWeightValidationError" style="display:none;"
-                    class="flex items-center gap-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 text-xs font-bold">
-                    <i class="fas fa-circle-exclamation text-rose-600"></i>
-                    <span id="gbWeightValidationErrorText">Both Part 1 (LMS Avg) and Part 2 (Final Grade) weights must
-                        total 100%.</span>
                 </div>
             </div>
 
-            <div class="modal-footer">
+            <div class="modal-footer flex items-center justify-between">
                 <button type="button" onclick="closeModal('gradebookWeightModal')"
-                    class="btn btn-outline">Cancel</button>
-                <button type="button" id="gbWeightConfirmBtn" onclick="confirmGradebookExport()"
-                    class="btn btn-rose font-bold flex items-center gap-1.5">
-                    <i id="gbWeightConfirmIcon" class="fas fa-file-pdf"></i>
-                    <span id="gbWeightConfirmLabel">Generate PDF Gradebook</span>
-                </button>
+                    class="btn btn-outline cursor-pointer">Close</button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="exportMasterGradebook('excel')"
+                        class="btn btn-emerald font-bold flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
+                        <i class="fas fa-file-excel"></i>
+                        <span>Download Excel (.xlsx)</span>
+                    </button>
+                    <button type="button" onclick="exportMasterGradebook('pdf')"
+                        class="btn btn-rose font-bold flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
+                        <i class="fas fa-file-pdf"></i>
+                        <span>Download PDF Gradebook</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -2756,30 +2713,17 @@
                 window.open(url, '_blank');
             }
 
-            /* ── Master Class Gradebook & Assessment Summary Export (Weighting Modal + Export) ── */
+            /* ── Master Class Gradebook Institutional Policy Viewer & Export ── */
+            function openGradebookPolicyModal() {
+                openGradebookWeightModal('pdf');
+            }
+
             function openGradebookWeightModal(format = 'pdf') {
                 const fmt = format === 'excel' ? 'excel' : 'pdf';
                 const fmtInput = document.getElementById('gbWeightExportFormat');
                 if (fmtInput) fmtInput.value = fmt;
 
-                const titleEl = document.getElementById('gbWeightModalTitle');
-                const confirmBtn = document.getElementById('gbWeightConfirmBtn');
-                const confirmIcon = document.getElementById('gbWeightConfirmIcon');
-                const confirmLabel = document.getElementById('gbWeightConfirmLabel');
-
-                if (fmt === 'excel') {
-                    if (titleEl) titleEl.textContent = 'Configure Gradebook Weighting — Excel Export (.xlsx)';
-                    if (confirmBtn) confirmBtn.className = 'btn btn-emerald font-bold flex items-center gap-1.5';
-                    if (confirmIcon) confirmIcon.className = 'fas fa-file-excel';
-                    if (confirmLabel) confirmLabel.textContent = 'Generate Excel Gradebook';
-                } else {
-                    if (titleEl) titleEl.textContent = 'Configure Gradebook Weighting — PDF Export';
-                    if (confirmBtn) confirmBtn.className = 'btn btn-rose font-bold flex items-center gap-1.5';
-                    if (confirmIcon) confirmIcon.className = 'fas fa-file-pdf';
-                    if (confirmLabel) confirmLabel.textContent = 'Generate PDF Gradebook';
-                }
-
-                // Build scope summary text
+                // Build scope summary text from active filters
                 const classFilterEl = document.getElementById('classFilter');
                 const classLabel = (classFilterEl && classFilterEl.options[classFilterEl.selectedIndex])
                     ? classFilterEl.options[classFilterEl.selectedIndex].textContent.trim()
@@ -2800,113 +2744,7 @@
                     scopeSummaryEl.textContent = `${classLabel} • ${quarterLabel} • ${standingLabel}`;
                 }
 
-                updateGradebookWeightTotals();
                 document.getElementById('gradebookWeightModal').classList.add('open');
-            }
-
-            function applyGradebookWeightPreset(asmt, asgn, forum, sim, syllabus, lms, att, q1 = 50, q2 = 50) {
-                document.getElementById('gbWeightAsmt').value = asmt;
-                document.getElementById('gbWeightAsgn').value = asgn;
-                document.getElementById('gbWeightForum').value = forum;
-                document.getElementById('gbWeightSim').value = sim;
-                document.getElementById('gbWeightSyllabus').value = syllabus;
-                document.getElementById('gbWeightLms').value = lms;
-                document.getElementById('gbWeightAtt').value = att;
-                if (document.getElementById('gbWeightQ1')) document.getElementById('gbWeightQ1').value = q1;
-                if (document.getElementById('gbWeightQ2')) document.getElementById('gbWeightQ2').value = q2;
-                updateGradebookWeightTotals();
-            }
-
-            function updateGradebookWeightTotals() {
-                const wAsmt = Math.max(0, Number(document.getElementById('gbWeightAsmt')?.value || 0));
-                const wAsgn = Math.max(0, Number(document.getElementById('gbWeightAsgn')?.value || 0));
-                const wForum = Math.max(0, Number(document.getElementById('gbWeightForum')?.value || 0));
-                const wSim = Math.max(0, Number(document.getElementById('gbWeightSim')?.value || 0));
-                const wSyllabus = Math.max(0, Number(document.getElementById('gbWeightSyllabus')?.value || 0));
-                const lmsTotal = Math.round((wAsmt + wAsgn + wForum + wSim + wSyllabus) * 100) / 100;
-
-                const wLms = Math.max(0, Number(document.getElementById('gbWeightLms')?.value || 0));
-                const wAtt = Math.max(0, Number(document.getElementById('gbWeightAtt')?.value || 0));
-                const finalTotal = Math.round((wLms + wAtt) * 100) / 100;
-
-                const wQ1 = Math.max(0, Number(document.getElementById('gbWeightQ1')?.value || 0));
-                const wQ2 = Math.max(0, Number(document.getElementById('gbWeightQ2')?.value || 0));
-                const semTotal = Math.round((wQ1 + wQ2) * 100) / 100;
-
-                const lmsBadge = document.getElementById('gbLmsWeightTotalBadge');
-                if (lmsBadge) {
-                    lmsBadge.textContent = `Total: ${lmsTotal}%`;
-                    lmsBadge.className = lmsTotal === 100
-                        ? 'text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0'
-                        : 'text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex-shrink-0';
-                }
-
-                const finalBadge = document.getElementById('gbFinalWeightTotalBadge');
-                if (finalBadge) {
-                    finalBadge.textContent = `Total: ${finalTotal}%`;
-                    finalBadge.className = finalTotal === 100
-                        ? 'text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0'
-                        : 'text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex-shrink-0';
-                }
-
-                const semBadge = document.getElementById('gbSemWeightTotalBadge');
-                if (semBadge) {
-                    semBadge.textContent = `Total: ${semTotal}%`;
-                    semBadge.className = semTotal === 100
-                        ? 'text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex-shrink-0'
-                        : 'text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex-shrink-0';
-                }
-
-                const previewLms = document.getElementById('gbFormulaPreviewLms');
-                if (previewLms) {
-                    const lmsParts = [];
-                    if (wAsmt > 0) lmsParts.push(`(${wAsmt}% × Assessments)`);
-                    if (wAsgn > 0) lmsParts.push(`(${wAsgn}% × Assignments)`);
-                    if (wForum > 0) lmsParts.push(`(${wForum}% × Forums)`);
-                    if (wSim > 0) lmsParts.push(`(${wSim}% × Simulations)`);
-                    if (wSyllabus > 0) lmsParts.push(`(${wSyllabus}% × Syllabus)`);
-                    previewLms.textContent = `LMS Avg = ${lmsParts.length > 0 ? lmsParts.join(' + ') : '0%'}`;
-                }
-
-                const previewFinal = document.getElementById('gbFormulaPreviewFinal');
-                if (previewFinal) {
-                    const finalParts = [];
-                    if (wLms > 0) finalParts.push(`(${wLms}% × LMS Avg)`);
-                    if (wAtt > 0) finalParts.push(`(${wAtt}% × Attendance)`);
-                    previewFinal.textContent = `Final Grade = ${finalParts.length > 0 ? finalParts.join(' + ') : '0%'}`;
-                }
-
-                const previewSem = document.getElementById('gbFormulaPreviewSemestral');
-                if (previewSem) {
-                    const semParts = [];
-                    if (wQ1 > 0) semParts.push(`(${wQ1}% × Quarter 1)`);
-                    if (wQ2 > 0) semParts.push(`(${wQ2}% × Quarter 2)`);
-                    const prereqThresh = <%= (locals.activeSY && activeSY.passing_threshold) ? activeSY.passing_threshold : 75 %>;
-                    previewSem.textContent = `Semestral Grade = ${semParts.length > 0 ? semParts.join(' + ') : '0%'} → Chem 2 Eligibility (≥ ${prereqThresh}%)`;
-                }
-
-                const errBox = document.getElementById('gbWeightValidationError');
-                const errText = document.getElementById('gbWeightValidationErrorText');
-                if (lmsTotal !== 100 || finalTotal !== 100 || semTotal !== 100) {
-                    if (errBox) errBox.style.display = 'flex';
-                    if (errText) {
-                        errText.textContent = `Weights must total 100%: Part 1 (LMS Avg: ${lmsTotal}%), Part 2 (Final Grade: ${finalTotal}%), Part 3 (Semestral: ${semTotal}%).`;
-                    }
-                    return false;
-                } else {
-                    if (errBox) errBox.style.display = 'none';
-                    return true;
-                }
-            }
-
-            function confirmGradebookExport() {
-                if (!updateGradebookWeightTotals()) {
-                    rpToast('Please ensure all LMS Avg, Final Grade, and Semestral weights total 100%.', 'error');
-                    return;
-                }
-                const format = document.getElementById('gbWeightExportFormat')?.value || 'pdf';
-                closeModal('gradebookWeightModal');
-                exportMasterGradebook(format);
             }
 
             function exportMasterGradebook(format = 'pdf') {
@@ -2919,16 +2757,6 @@
                 const standingEl = document.getElementById('gradebookStandingFilter');
                 const standing = standingEl ? standingEl.value : '';
 
-                const wAsmt = document.getElementById('gbWeightAsmt')?.value ?? '30';
-                const wAsgn = document.getElementById('gbWeightAsgn')?.value ?? '30';
-                const wForum = document.getElementById('gbWeightForum')?.value ?? '10';
-                const wSim = document.getElementById('gbWeightSim')?.value ?? '20';
-                const wSyllabus = document.getElementById('gbWeightSyllabus')?.value ?? '10';
-                const wLms = document.getElementById('gbWeightLms')?.value ?? '80';
-                const wAtt = document.getElementById('gbWeightAtt')?.value ?? '20';
-                const wQ1 = document.getElementById('gbWeightQ1')?.value ?? '50';
-                const wQ2 = document.getElementById('gbWeightQ2')?.value ?? '50';
-
                 const params = new URLSearchParams();
                 if (classId && classId !== 'all') {
                     params.set('class_id', classId);
@@ -2938,15 +2766,7 @@
                 if (quarter) params.set('quarter', quarter);
                 if (standing) params.set('standing', standing);
 
-                params.set('w_asmt', String(wAsmt));
-                params.set('w_asgn', String(wAsgn));
-                params.set('w_forum', String(wForum));
-                params.set('w_sim', String(wSim));
-                params.set('w_syllabus', String(wSyllabus));
-                params.set('w_lms', String(wLms));
-                params.set('w_att', String(wAtt));
-                params.set('w_q1', String(wQ1));
-                params.set('w_q2', String(wQ2));
+                closeModal('gradebookWeightModal');
 
                 const docTypeLabel = format === 'pdf' ? 'Landscape PDF' : 'DepEd Excel';
                 rpToast(`Generating ${docTypeLabel} Master Gradebook…`);

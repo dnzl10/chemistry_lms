@@ -15208,7 +15208,7 @@ router.get('/reports/export/gradebook/excel', isTeacher, async (req, res) => {
         const gradebookData = await computeClassGradebookData(db, selectedClassId, teacherId, {
             quarter: filterQuarter,
             standing: filterStanding,
-            weights
+            allowCustomWeights: false // Teacher exports strictly enforce institutional weights
         });
 
         if (gradebookData.noActiveSY) {
@@ -15816,7 +15816,7 @@ router.get('/reports/export/gradebook/pdf', isTeacher, async (req, res) => {
         const gradebookData = await computeClassGradebookData(db, selectedClassId, teacherId, {
             quarter: filterQuarter,
             standing: filterStanding,
-            weights
+            allowCustomWeights: false // Teacher exports strictly enforce institutional weights
         });
 
         if (gradebookData.noActiveSY) {
@@ -15830,7 +15830,7 @@ router.get('/reports/export/gradebook/pdf', isTeacher, async (req, res) => {
             return res.status(404).send('No active classes found for gradebook PDF export.');
         }
 
-        const activeWeights = gradebookData.weights || weights;
+        const activeWeights = gradebookData.weights;
         const lmsWeightParts = [];
         if (activeWeights.asmt > 0) lmsWeightParts.push(`${activeWeights.asmt}% Asmt`);
         if (activeWeights.asgn > 0) lmsWeightParts.push(`${activeWeights.asgn}% Asgn`);
