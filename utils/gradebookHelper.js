@@ -1011,6 +1011,32 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
     );
     const interactionCount = intRow ? Number(intRow.cnt || 0) : 0;
 
+    // 3b. Attendance Summary (class-scoped)
+    let attData = { total_days: 0, present_days: 0, late_days: 0, absent_days: 0, excused_days: 0 };
+    if (cls.class_id) {
+        const [attRows] = await dbConn.query(`
+            SELECT COUNT(*) AS total_days,
+                   SUM(status = 'Present') AS present_days,
+                   SUM(status = 'Late') AS late_days,
+                   SUM(status = 'Absent') AS absent_days,
+                   SUM(status = 'Excused') AS excused_days
+            FROM attendance_records
+            WHERE class_id = ? AND student_id = ?
+        `, [cls.class_id, sid]);
+        if (attRows.length && attRows[0].total_days > 0) {
+            attData = {
+                total_days: Number(attRows[0].total_days || 0),
+                present_days: Number(attRows[0].present_days || 0),
+                late_days: Number(attRows[0].late_days || 0),
+                absent_days: Number(attRows[0].absent_days || 0),
+                excused_days: Number(attRows[0].excused_days || 0)
+            };
+        }
+    }
+    const attRate = attData.total_days > 0
+        ? Math.round(((attData.present_days + attData.late_days) / attData.total_days) * 100)
+        : null;
+
     // 4. Fetch All Quarters and Topics for this Subject
     const [quartersRaw] = await dbConn.query(
         `SELECT quarter_id, quarter_number FROM quarters WHERE subject_id = ? ORDER BY quarter_number ASC`,
@@ -1066,9 +1092,11 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
                 SELECT ft.forum_id, ft.title AS topic_title, ft.topic_id, t.quarter_id, t.topic_name, ft.created_at
                 FROM forum_topics ft
                 JOIN topics t ON ft.topic_id = t.topic_id
-                WHERE (? IS NULL OR ft.class_id = ? OR ft.class_id IS NULL) AND t.quarter_id = ?
+                WHERE (? IS NULL OR ft.class_id = ? OR ft.class_id IS NULL)
+                  AND (? IS NULL OR ft.sy_id = ?)
+                  AND t.quarter_id = ?
                 ORDER BY ft.forum_id ASC
-            `, [cls.class_id, cls.class_id, qId]);
+            `, [cls.class_id, cls.class_id, clsSyId, clsSyId, qId]);
             forumsRaw = forumList;
         }
 
@@ -1178,7 +1206,16 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         asmtsRaw.filter(a => a.assessment_type !== 'Assignment').forEach((asmt, idx) => {
             const sc = scoresMap.get(asmt.assessment_id);
             const arc = arcadeMap.get(asmt.assessment_id);
-            const totalItems = Number(asmt.total_items) || (sc ? Number(sc.total_possible_score || sc.total_items) : 10);
+            const recordedMax = Math.max(
+                Number(asmt.total_items) || 0,
+                sc ? Number(sc.total_possible_score || sc.total_items || 0) : 0,
+                arc ? Number(arc.points_possible || 0) : 0,
+                1
+            );
+            const totalItems = recordedMax;
+
+            // Denominator includes all assigned curriculum tasks in this quarter
+            asmtTotalSum += totalItems;
 
             let score = null;
             let scorePct = null;
@@ -1193,7 +1230,6 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
                 exp = Number(sc.exp_gained || 0);
                 status = scorePct >= 75 ? 'PASSED' : 'FAILED';
                 asmtScoreSum += score;
-                asmtTotalSum += totalItems;
                 asmtExpSum += exp;
                 asmtTakenCount++;
             } else if (arc && arc.score_obtained !== null) {
@@ -1203,7 +1239,6 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
                 exp = Number(arc.exp_gained || 0);
                 status = scorePct >= 75 ? 'PASSED' : 'FAILED';
                 asmtScoreSum += score;
-                asmtTotalSum += totalItems;
                 asmtExpSum += exp;
                 asmtTakenCount++;
             }
@@ -1231,7 +1266,15 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
 
         asmtsRaw.filter(a => a.assessment_type === 'Assignment').forEach((asgn, idx) => {
             const sc = scoresMap.get(asgn.assessment_id);
-            const totalItems = Number(asgn.total_items) || (sc ? Number(sc.total_possible_score || sc.total_items) : 100);
+            const recordedMax = Math.max(
+                Number(asgn.total_items) || 0,
+                sc ? Number(sc.total_possible_score || sc.total_items || 0) : 0,
+                100
+            );
+            const totalItems = recordedMax;
+
+            // Denominator includes all assigned deliverables in this quarter
+            asgnTotalSum += totalItems;
 
             let score = null;
             let scorePct = null;
@@ -1254,7 +1297,6 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
                     exp = Number(sc.exp_gained || 0);
                     status = scorePct >= 75 ? 'PASSED' : 'FAILED';
                     asgnScoreSum += score;
-                    asgnTotalSum += totalItems;
                     asgnExpSum += exp;
                     asgnTakenCount++;
                 } else if (submittedAt) {
@@ -1354,23 +1396,29 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         });
 
         // ── DepEd Quarter Grade Computation ──────────────────────────────────
-        const asmtPct = asmtTotalSum > 0 ? (asmtScoreSum / asmtTotalSum) * 100 : null;
-        const asgnPct = asgnTotalSum > 0 ? (asgnScoreSum / asgnTotalSum) * 100 : null;
-        const forumPct = forumsRaw.length > 0 ? (forumsDoneCount / forumsRaw.length) * 100 : null;
-        const simAvg = simTakenCount > 0 ? simPctSum / simTakenCount : null;
+        // Only evaluate percentages when student has coursework activity to distinguish active from incomplete
+        const hasActivity = (asmtTakenCount > 0 || asgnTakenCount > 0 || forumsDoneCount > 0 || simTakenCount > 0);
+        const asmtPct = (hasActivity && asmtTotalSum > 0) ? Math.round((asmtScoreSum / asmtTotalSum) * 100) : null;
+        const asgnPct = (hasActivity && asgnTotalSum > 0) ? Math.round((asgnScoreSum / asgnTotalSum) * 100) : null;
+        const forumPct = (hasActivity && forumsRaw.length > 0) ? Math.round((forumsDoneCount / forumsRaw.length) * 100) : null;
+        const simAvg = (hasActivity && simTakenCount > 0) ? Math.round(simPctSum / simTakenCount) : null;
 
         // DepEd 5-Pillar Canonical Weighting:
         // Written Works (30%) + Performance Tasks (30%) + Discussion Forums (10%) + Simulations (20%) + Syllabus (10%)
-        const pAsmt = (asmtPct !== null ? asmtPct : 0) * 0.30;
-        const pAsgn = (asgnPct !== null ? asgnPct : 0) * 0.30;
-        const pForum = (forumPct !== null ? forumPct : 0) * 0.10;
-        const pSim = (simAvg !== null ? simAvg : 0) * 0.20;
-        const pSyl = (syllabusProgress || 0) * 0.10;
-        const qLmsAvg = Math.round((pAsmt + pAsgn + pForum + pSim + pSyl + Number.EPSILON) * 10) / 10;
-
+        let qLmsAvg = null;
         let finalQuarterGrade = null;
-        if (asmtPct !== null || asgnPct !== null || forumPct !== null || simAvg !== null) {
-            finalQuarterGrade = qLmsAvg;
+
+        if (hasActivity) {
+            const pAsmt = (asmtPct !== null ? asmtPct : 0) * 0.30;
+            const pAsgn = (asgnPct !== null ? asgnPct : 0) * 0.30;
+            const pForum = (forumPct !== null ? forumPct : 0) * 0.10;
+            const pSim = (simAvg !== null ? simAvg : 0) * 0.20;
+            const pSyl = (syllabusProgress || 0) * 0.10;
+            qLmsAvg = Math.round((pAsmt + pAsgn + pForum + pSim + pSyl + Number.EPSILON) * 10) / 10;
+
+            // Composite Quarter Grade: 80% LMS Coursework + 20% Attendance
+            const effAtt = attRate !== null ? attRate : 0;
+            finalQuarterGrade = Math.round(((qLmsAvg * 0.80) + (effAtt * 0.20) + Number.EPSILON) * 10) / 10;
         }
 
         const isPassed = finalQuarterGrade !== null && finalQuarterGrade >= 75;
@@ -1384,14 +1432,18 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
             quarter_number: qNum,
             quarter_name: `Quarter ${qNum}`,
             quarter_grade: finalQuarterGrade,
+            lms_avg: qLmsAvg,
+            attendance_rate: attRate,
             standing,
             is_passed: isPassed,
             kpis: {
                 quarter_grade: finalQuarterGrade,
-                written_works_pct: asmtPct !== null ? Math.round(asmtPct * 10) / 10 : null,
-                performance_tasks_pct: asgnPct !== null ? Math.round(asgnPct * 10) / 10 : null,
-                forums_pct: forumPct !== null ? Math.round(forumPct * 10) / 10 : null,
-                virtual_labs_pct: simAvg !== null ? Math.round(simAvg * 10) / 10 : null,
+                lms_avg: qLmsAvg,
+                attendance_rate: attRate,
+                written_works_pct: asmtPct,
+                performance_tasks_pct: asgnPct,
+                forums_pct: forumPct,
+                virtual_labs_pct: simAvg,
                 progress_pct: syllabusProgress,
                 level: student.current_level || 1,
                 total_exp: student.total_exp || (asmtExpSum + asgnExpSum + forumExpSum + simExpSum)
@@ -1400,7 +1452,7 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
                 asmt: { score: asmtScoreSum, total: asmtTotalSum, count: asmtsRaw.filter(a => a.assessment_type !== 'Assignment').length, submitted: asmtTakenCount, exp: asmtExpSum },
                 asgn: { score: asgnScoreSum, total: asgnTotalSum, count: asmtsRaw.filter(a => a.assessment_type === 'Assignment').length, submitted: asgnTakenCount, exp: asgnExpSum },
                 forum: { completed: forumsDoneCount, total: forumsRaw.length, exp: forumExpSum },
-                sim: { count: simTakenCount, total: configuredSimSlugs.length, avg: simAvg !== null ? Math.round(simAvg * 10) / 10 : null, exp: simExpSum }
+                sim: { count: simTakenCount, total: configuredSimSlugs.length, avg: simAvg, exp: simExpSum }
             },
             writtenWorks,
             performanceTasks,
@@ -1481,6 +1533,10 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         },
         targetQuarters,
         quarters: quarterResults,
+        attendance: {
+            ...attData,
+            rate: attRate
+        },
         semestral_grade: semestralGrade,
         chem2_eligibility: chem2Eligibility
     };

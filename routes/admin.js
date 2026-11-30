@@ -9788,7 +9788,7 @@ router.get('/rm/export/student/:id', requireAdmin, async (req, res) => {
                 {
                     label: `Q${qNum} GRADE`,
                     val: qData.quarter_grade !== null ? `${qData.quarter_grade}%` : '—',
-                    sub: qData.is_passed ? 'PASSED (≥75%)' : (qData.quarter_grade !== null ? 'AT-RISK (<75%)' : 'In Progress'),
+                    sub: qData.is_passed ? 'PASSED (≥75%)' : (qData.quarter_grade !== null ? (kpis.attendance_rate !== null ? `AT-RISK (<75%) • Att: ${kpis.attendance_rate}%` : 'AT-RISK (<75%)') : 'In Progress'),
                     color: qData.is_passed ? '#065f46' : (qData.quarter_grade !== null ? '#991b1b' : '#64748b')
                 },
                 {
