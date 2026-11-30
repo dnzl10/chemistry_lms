@@ -9073,7 +9073,7 @@ router.get('/reports_monitoring', requireAdmin, async (req, res) => {
             LEFT JOIN subjects s  ON s.subject_id  = c.subject_id
             LEFT JOIN class_students cs ON cs.class_id = c.class_id
             LEFT JOIN elementa_student_grades sg
-                ON (sg.class_id = c.class_id OR sg.student_id = cs.student_id)
+                ON ((sg.class_id = c.class_id) OR (sg.class_id IS NULL AND sg.student_id = cs.student_id))
             WHERE c.sy_id = ?
             GROUP BY c.class_id, s.semester
             ORDER BY s.subject_name ASC, c.class_name ASC
@@ -9354,7 +9354,7 @@ router.get('/rm/export/class-summary', requireAdmin, async (req, res) => {
             LEFT JOIN subjects s ON s.subject_id = c.subject_id
             LEFT JOIN class_students cs ON cs.class_id = c.class_id
             LEFT JOIN elementa_student_grades sg
-                ON (sg.class_id = c.class_id OR sg.student_id = cs.student_id)
+                ON ((sg.class_id = c.class_id) OR (sg.class_id IS NULL AND sg.student_id = cs.student_id))
             GROUP BY c.class_id
             ORDER BY s.subject_name ASC, c.class_name ASC
         `);

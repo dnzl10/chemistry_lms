@@ -62,12 +62,38 @@ async function syncSessionToGradebook(sessionId) {
         );
         const asmt = assessmentRows[0] || {};
         let totalItems = asmt.total_items || 0;
+        let totalPossibleScore = 0;
+
+        try {
+            const [[ptsRow]] = await conn.query(
+                `SELECT 
+                    COUNT(eaq.eaq_id) AS item_cnt,
+                    COALESCE(SUM(COALESCE(eaq.custom_points, eq.points, 1)), 0) AS total_pts
+                 FROM elementa_assessment_questions eaq
+                 LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                 WHERE eaq.assessment_id = ?`,
+                [assessmentId]
+            );
+            if (ptsRow && Number(ptsRow.total_pts) > 0) {
+                totalPossibleScore = Number(ptsRow.total_pts);
+                if (!totalItems || totalItems <= 0) {
+                    totalItems = Number(ptsRow.item_cnt) || 1;
+                }
+            }
+        } catch (ptsErr) {
+            console.warn('[syncSessionToGradebook:ptsCalc]', ptsErr.message);
+        }
+
         if (!totalItems || totalItems <= 0) {
             const [[cntRow]] = await conn.query(
                 `SELECT COUNT(*) AS cnt FROM elementa_assessment_questions WHERE assessment_id = ?`,
                 [assessmentId]
             );
             totalItems = cntRow?.cnt || 10;
+        }
+
+        if (!totalPossibleScore || totalPossibleScore <= 0) {
+            totalPossibleScore = totalItems;
         }
         const assessmentName = asmt.assessment_name || 'Arcade Assessment';
         const topicId = asmt.topic_id || null;
@@ -151,14 +177,14 @@ async function syncSessionToGradebook(sessionId) {
                          date_recorded = NOW(),
                          submitted_at = COALESCE(submitted_at, NOW())
                      WHERE score_id = ?`,
-                    [player.score, totalItems, totalItems, expEarned, isGracePeriod, graceMinutesUsed, existing.score_id]
+                    [player.score, totalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed, existing.score_id]
                 );
             } else {
                 await conn.query(
                     `INSERT INTO student_scores 
                      (student_id, assessment_id, score_obtained, total_possible_score, total_items, exp_gained, feedback, date_recorded, submitted_at, is_sanitized, is_grace_period, grace_minutes_used)
                      VALUES (?, ?, ?, ?, ?, ?, 'Completed via Elementa Arcade.', NOW(), NOW(), 1, ?, ?)`,
-                    [player.id, assessmentId, player.score, totalItems, totalItems, expEarned, isGracePeriod, graceMinutesUsed]
+                    [player.id, assessmentId, player.score, totalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed]
                 );
                 // If session was already synced in a prior run, users.total_exp was already credited
                 if (session.is_synced_to_gradebook === 1) {
