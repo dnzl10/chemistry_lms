@@ -78,6 +78,66 @@ const SIMULATION_TITLE_MAP = {
  * Scoped to a specific class (or all classes taught by teacher).
  */
 
+/**
+ * Resolves the institutional grading policy weights from the database for a given school year (or active school year).
+ * Reads the columns added in Phase 1: weight_asmt, weight_asgn, weight_forum, weight_sim, weight_syllabus,
+ * weight_lms, weight_att, weight_q1, weight_q2, weight_q3, weight_q4, passing_threshold.
+ * Falls back to canonical DepEd Order No. 8, s. 2015 defaults (30/30/10/20/10 and 80/20).
+ *
+ * @param {object} dbConn - Database connection
+ * @param {number|null} syId - Target school year ID (optional)
+ * @returns {Promise<object>} Resolved institutional weights and passing threshold
+ */
+async function resolveActiveGradingWeights(dbConn, syId = null) {
+    let sy = null;
+    if (syId) {
+        const [[foundSy]] = await dbConn.query(`
+            SELECT sy_id, sy_range, passing_threshold,
+                   weight_asmt, weight_asgn, weight_forum, weight_sim, weight_syllabus,
+                   weight_lms, weight_att, weight_q1, weight_q2, weight_q3, weight_q4
+            FROM school_years
+            WHERE sy_id = ?
+            LIMIT 1
+        `, [syId]);
+        if (foundSy) sy = foundSy;
+    }
+    if (!sy) {
+        const [[activeSy]] = await dbConn.query(`
+            SELECT sy_id, sy_range, passing_threshold,
+                   weight_asmt, weight_asgn, weight_forum, weight_sim, weight_syllabus,
+                   weight_lms, weight_att, weight_q1, weight_q2, weight_q3, weight_q4
+            FROM school_years
+            WHERE is_active = 1 OR status = 'Current'
+            ORDER BY is_active DESC
+            LIMIT 1
+        `);
+        if (activeSy) sy = activeSy;
+    }
+
+    const parseW = (val, def) => {
+        if (val === undefined || val === null || val === '') return def;
+        const n = Number(val);
+        return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
+    };
+
+    return {
+        syId: sy ? Number(sy.sy_id) : null,
+        syRange: sy ? sy.sy_range : null,
+        asmt: parseW(sy?.weight_asmt, 30.0),
+        asgn: parseW(sy?.weight_asgn, 30.0),
+        forum: parseW(sy?.weight_forum, 10.0),
+        sim: parseW(sy?.weight_sim, 20.0),
+        syllabus: parseW(sy?.weight_syllabus, 10.0),
+        lms: parseW(sy?.weight_lms, 80.0),
+        att: parseW(sy?.weight_att, 20.0),
+        q1: parseW(sy?.weight_q1, 50.0),
+        q2: parseW(sy?.weight_q2, 50.0),
+        q3: parseW(sy?.weight_q3, 50.0),
+        q4: parseW(sy?.weight_q4, 50.0),
+        passingThreshold: sy && sy.passing_threshold !== null && !isNaN(Number(sy.passing_threshold)) ? Number(sy.passing_threshold) : 75.0
+    };
+}
+
 function sanitizeGradebookQueryParams(query = {}) {
     let selectedClassId = 'all';
     if (query.class_id !== undefined && query.class_id !== null && query.class_id !== '') {
@@ -135,32 +195,32 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
     const filterQuarter = options.quarter ? parseInt(options.quarter, 10) : null;
     const filterStanding = options.standing || null; // 'passed', 'at_risk', 'incomplete'
 
-    // Configurable Gradebook Weights (Teacher Modal or DepEd Default)
-    // Part 1 (LMS Avg = 100%): Assessments + Assignments + Forums + Simulations + Syllabus
-    // Part 2 (Final Grade = 100%): LMS Avg + Attendance Percentage
-    const rawWeights = options.weights || {};
+    const activeSY = await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
+    const activeSyId = activeSY ? Number(activeSY.sy_id) : null;
+
+    // Resolve Institutional Grading Weights from Database Policy
+    const defaultDbWeights = await resolveActiveGradingWeights(dbConn, activeSyId);
+    const rawWeights = options.allowCustomWeights ? (options.weights || {}) : {};
     const parseWeight = (val, def) => {
         if (val === undefined || val === null || val === '') return def;
         const n = Number(val);
         return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
     };
     const weights = {
-        asmt: parseWeight(rawWeights.asmt, 30),
-        asgn: parseWeight(rawWeights.asgn, 30),
-        forum: parseWeight(rawWeights.forum, 10),
-        sim: parseWeight(rawWeights.sim, 20),
-        syllabus: parseWeight(rawWeights.syllabus, 10),
-        lms: parseWeight(rawWeights.lms, 80),
-        att: parseWeight(rawWeights.att, 20),
-        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, 50),
-        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, 50),
-        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, 50),
-        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, 50)
+        asmt: parseWeight(rawWeights.asmt, defaultDbWeights.asmt),
+        asgn: parseWeight(rawWeights.asgn, defaultDbWeights.asgn),
+        forum: parseWeight(rawWeights.forum, defaultDbWeights.forum),
+        sim: parseWeight(rawWeights.sim, defaultDbWeights.sim),
+        syllabus: parseWeight(rawWeights.syllabus, defaultDbWeights.syllabus),
+        lms: parseWeight(rawWeights.lms, defaultDbWeights.lms),
+        att: parseWeight(rawWeights.att, defaultDbWeights.att),
+        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, defaultDbWeights.q1),
+        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, defaultDbWeights.q2),
+        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, defaultDbWeights.q3),
+        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, defaultDbWeights.q4)
     };
     const round1 = (num) => Math.round((Number(num) + Number.EPSILON) * 10) / 10;
 
-    const activeSY = await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
-    const activeSyId = activeSY ? Number(activeSY.sy_id) : null;
     if (!activeSyId && teacherId) {
         return {
             isMultiClass,
@@ -174,7 +234,7 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             }
         };
     }
-    const passingThreshold = options.passingThreshold || (activeSY ? Number(activeSY.passing_threshold || 75) : 75.0);
+    const passingThreshold = options.passingThreshold || (activeSY ? Number(activeSY.passing_threshold || defaultDbWeights.passingThreshold) : defaultDbWeights.passingThreshold);
 
     // 1. Fetch Target Classes
     let classQuery = `
@@ -1037,6 +1097,31 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         ? Math.round(((attData.present_days + attData.late_days) / attData.total_days) * 100)
         : null;
 
+    // 3c. Resolve Institutional Grading Weights & Passing Threshold from Database Policy
+    const dbWeights = await resolveActiveGradingWeights(dbConn, clsSyId);
+    const rawWeights = options.allowCustomWeights ? (options.weights || {}) : {};
+    const parseWeight = (val, def) => {
+        if (val === undefined || val === null || val === '') return def;
+        const n = Number(val);
+        return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
+    };
+    const weights = {
+        asmt: parseWeight(rawWeights.asmt, dbWeights.asmt),
+        asgn: parseWeight(rawWeights.asgn, dbWeights.asgn),
+        forum: parseWeight(rawWeights.forum, dbWeights.forum),
+        sim: parseWeight(rawWeights.sim, dbWeights.sim),
+        syllabus: parseWeight(rawWeights.syllabus, dbWeights.syllabus),
+        lms: parseWeight(rawWeights.lms, dbWeights.lms),
+        att: parseWeight(rawWeights.att, dbWeights.att),
+        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, dbWeights.q1),
+        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, dbWeights.q2),
+        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, dbWeights.q3),
+        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, dbWeights.q4)
+    };
+    const passingThreshold = options.passingThreshold !== undefined
+        ? Number(options.passingThreshold)
+        : (dbWeights.passingThreshold || 75.0);
+
     // 4. Fetch All Quarters and Topics for this Subject
     const [quartersRaw] = await dbConn.query(
         `SELECT quarter_id, quarter_number FROM quarters WHERE subject_id = ? ORDER BY quarter_number ASC`,
@@ -1404,24 +1489,24 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         const simAvg = (hasActivity && simTakenCount > 0) ? Math.round(simPctSum / simTakenCount) : null;
 
         // DepEd 5-Pillar Canonical Weighting:
-        // Written Works (30%) + Performance Tasks (30%) + Discussion Forums (10%) + Simulations (20%) + Syllabus (10%)
+        // Written Works + Performance Tasks + Discussion Forums + Simulations + Syllabus
         let qLmsAvg = null;
         let finalQuarterGrade = null;
 
         if (hasActivity) {
-            const pAsmt = (asmtPct !== null ? asmtPct : 0) * 0.30;
-            const pAsgn = (asgnPct !== null ? asgnPct : 0) * 0.30;
-            const pForum = (forumPct !== null ? forumPct : 0) * 0.10;
-            const pSim = (simAvg !== null ? simAvg : 0) * 0.20;
-            const pSyl = (syllabusProgress || 0) * 0.10;
+            const pAsmt = (asmtPct !== null ? asmtPct : 0) * (weights.asmt / 100);
+            const pAsgn = (asgnPct !== null ? asgnPct : 0) * (weights.asgn / 100);
+            const pForum = (forumPct !== null ? forumPct : 0) * (weights.forum / 100);
+            const pSim = (simAvg !== null ? simAvg : 0) * (weights.sim / 100);
+            const pSyl = (syllabusProgress || 0) * (weights.syllabus / 100);
             qLmsAvg = Math.round((pAsmt + pAsgn + pForum + pSim + pSyl + Number.EPSILON) * 10) / 10;
 
-            // Composite Quarter Grade: 80% LMS Coursework + 20% Attendance
+            // Composite Quarter Grade: LMS Coursework + Attendance
             const effAtt = attRate !== null ? attRate : 0;
-            finalQuarterGrade = Math.round(((qLmsAvg * 0.80) + (effAtt * 0.20) + Number.EPSILON) * 10) / 10;
+            finalQuarterGrade = Math.round(((qLmsAvg * (weights.lms / 100)) + (effAtt * (weights.att / 100)) + Number.EPSILON) * 10) / 10;
         }
 
-        const isPassed = finalQuarterGrade !== null && finalQuarterGrade >= 75;
+        const isPassed = finalQuarterGrade !== null && finalQuarterGrade >= passingThreshold;
         const standing = finalQuarterGrade === null ? 'Incomplete' : (isPassed ? 'Passed' : 'At-Risk');
 
         if (finalQuarterGrade !== null) {
@@ -1469,27 +1554,27 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
     let chem2Eligibility = null;
     if (isSem1) {
         if (semestralGrade !== null) {
-            const isEligible = semestralGrade >= 75.0;
+            const isEligible = semestralGrade >= passingThreshold;
             chem2Eligibility = {
                 status: isEligible ? 'ELIGIBLE' : 'INELIGIBLE',
-                threshold: 75.0,
+                threshold: passingThreshold,
                 chem1Grade: semestralGrade,
                 reason: isEligible
-                    ? `Prerequisite Satisfied: Student achieved a cumulative final average of ${semestralGrade}% in General Chemistry 1, meeting the DepEd minimum passing threshold of 75.0% required for General Chemistry 2.`
-                    : `Prerequisite Requirement Not Met: Cumulative final average in General Chemistry 1 is ${semestralGrade}%, which is below the DepEd 75.0% passing threshold.`
+                    ? `Prerequisite Satisfied: Student achieved a cumulative final average of ${semestralGrade}% in General Chemistry 1, meeting the DepEd minimum passing threshold of ${passingThreshold}% required for General Chemistry 2.`
+                    : `Prerequisite Requirement Not Met: Cumulative final average in General Chemistry 1 is ${semestralGrade}%, which is below the DepEd ${passingThreshold}% passing threshold.`
             };
         } else {
             chem2Eligibility = {
                 status: 'PENDING_QUARTERS',
-                threshold: 75.0,
+                threshold: passingThreshold,
                 chem1Grade: null,
                 reason: 'Prerequisite Gate Evaluation Pending: Quarter grades for General Chemistry 1 are currently in progress.'
             };
         }
     } else {
         chem2Eligibility = {
-            status: semestralGrade !== null ? (semestralGrade >= 75 ? 'COMPLETED' : 'AT-RISK') : 'PENDING_QUARTERS',
-            threshold: 75.0,
+            status: semestralGrade !== null ? (semestralGrade >= passingThreshold ? 'COMPLETED' : 'AT-RISK') : 'PENDING_QUARTERS',
+            threshold: passingThreshold,
             chem1Grade: semestralGrade,
             reason: semestralGrade !== null
                 ? `Senior High Chemistry Standing: Cumulative semester final grade is ${semestralGrade}%.`
@@ -1604,32 +1689,8 @@ async function computeStudentSubjectFinalGrade(dbConn, studentId, subjectId, opt
         };
     }
 
-    const sy = options.activeSy || await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
-    const activeSyId = sy ? Number(sy.sy_id) : null;
-    const passingThreshold = options.passingThreshold !== undefined
-        ? Number(options.passingThreshold)
-        : (sy ? Number(sy.passing_threshold || 75.0) : 75.0);
-
-    const rawWeights = options.weights || {};
-    const parseWeight = (val, def) => {
-        if (val === undefined || val === null || val === '') return def;
-        const n = Number(val);
-        return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
-    };
-    const weights = {
-        asmt: parseWeight(rawWeights.asmt, 30),
-        asgn: parseWeight(rawWeights.asgn, 30),
-        forum: parseWeight(rawWeights.forum, 10),
-        sim: parseWeight(rawWeights.sim, 20),
-        syllabus: parseWeight(rawWeights.syllabus, 10),
-        lms: parseWeight(rawWeights.lms, 80),
-        att: parseWeight(rawWeights.att, 20),
-        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, 50),
-        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, 50),
-        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, 50),
-        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, 50)
-    };
-    const round1 = (num) => Math.round((Number(num) + Number.EPSILON) * 10) / 10;
+    const activeSY = options.activeSy || await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
+    const activeSyId = activeSY ? Number(activeSY.sy_id) : null;
 
     // Identify student's enrolled class for this subject
     let enrolledClass = null;
@@ -1656,6 +1717,32 @@ async function computeStudentSubjectFinalGrade(dbConn, studentId, subjectId, opt
     const curClassId = enrolledClass ? enrolledClass.class_id : null;
     const curClassName = enrolledClass ? enrolledClass.class_name : null;
     const curSyId = enrolledClass ? Number(enrolledClass.sy_id || activeSyId) : activeSyId;
+
+    // Resolve Institutional Grading Weights & Passing Threshold from Database Policy
+    const dbWeights = await resolveActiveGradingWeights(dbConn, curSyId);
+    const rawWeights = options.allowCustomWeights ? (options.weights || {}) : {};
+    const parseWeight = (val, def) => {
+        if (val === undefined || val === null || val === '') return def;
+        const n = Number(val);
+        return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
+    };
+    const weights = {
+        asmt: parseWeight(rawWeights.asmt, dbWeights.asmt),
+        asgn: parseWeight(rawWeights.asgn, dbWeights.asgn),
+        forum: parseWeight(rawWeights.forum, dbWeights.forum),
+        sim: parseWeight(rawWeights.sim, dbWeights.sim),
+        syllabus: parseWeight(rawWeights.syllabus, dbWeights.syllabus),
+        lms: parseWeight(rawWeights.lms, dbWeights.lms),
+        att: parseWeight(rawWeights.att, dbWeights.att),
+        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, dbWeights.q1),
+        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, dbWeights.q2),
+        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, dbWeights.q3),
+        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, dbWeights.q4)
+    };
+    const passingThreshold = options.passingThreshold !== undefined
+        ? Number(options.passingThreshold)
+        : (dbWeights.passingThreshold || 75.0);
+    const round1 = (num) => Math.round((Number(num) + Number.EPSILON) * 10) / 10;
 
     // Attendance
     let attData = { total_days: 0, present_days: 0, late_days: 0, absent_days: 0, excused_days: 0 };
@@ -1931,5 +2018,6 @@ module.exports = {
     computeClassGradebookData,
     computeStudentGranularDossier,
     computeStudentSubjectFinalGrade,
+    resolveActiveGradingWeights,
     sanitizeGradebookQueryParams
 };
