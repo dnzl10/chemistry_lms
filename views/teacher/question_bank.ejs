@@ -8,6 +8,11 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- KaTeX & Chemistry/Math Formula Support (Phase 1) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/mhchem.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
@@ -16,6 +21,18 @@
             background-color: #f0fdfa;
             background-image: radial-gradient(#2dd4bf 0.5px, transparent 0.5px);
             background-size: 24px 24px;
+        }
+
+        /* ── KaTeX Formula Formatting Enhancements ── */
+        .katex {
+            font-size: 1.05em;
+            line-height: 1.2;
+        }
+
+        .katex-display {
+            margin: 0.5em 0;
+            overflow-x: auto;
+            overflow-y: hidden;
         }
 
         #sidebar {
@@ -449,7 +466,8 @@
                         </button>
                         <div class="hidden sm:block">
                             <div class="flex items-center gap-2.5 flex-wrap">
-                                <h1 class="text-lg md:text-xl font-bold text-indigo-950 uppercase tracking-tight">Question Bank</h1>
+                                <h1 class="text-lg md:text-xl font-bold text-indigo-950 uppercase tracking-tight">
+                                    Question Bank</h1>
                             </div>
                             <p class="text-xs text-slate-600 font-medium">
                                 <i class="fas fa-circle text-emerald-500 text-[9px] mr-1"></i>
@@ -464,7 +482,9 @@
                             class="relative group p-2 hover:bg-slate-100 rounded-full transition focus-visible:ring-2 focus-visible:ring-indigo-500 text-slate-700 hover:text-indigo-600 flex items-center justify-center">
                             <i class="far fa-comment-dots text-xl"></i>
 
-                            <span class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black leading-none rounded-full border-2 border-white shadow-sm flex items-center justify-center msg-badge hidden" aria-hidden="true">
+                            <span
+                                class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black leading-none rounded-full border-2 border-white shadow-sm flex items-center justify-center msg-badge hidden"
+                                aria-hidden="true">
                                 <span class="msg-badge-count">0</span>
                             </span>
 
@@ -478,16 +498,19 @@
                         <button type="button" onclick="toggleNotifPanel()" aria-label="View notifications"
                             class="relative group p-2 hover:bg-slate-100 rounded-full transition focus-visible:ring-2 focus-visible:ring-indigo-500">
                             <i class="far fa-bell text-xl text-slate-700"></i>
-                            <% const _unreadNotifCount = (typeof notifications !== 'undefined' && Array.isArray(notifications)) ? notifications.filter(n => !n.is_read).length : 0; %>
-                            <span
-                                class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black leading-none rounded-full border-2 border-white shadow-sm flex items-center justify-center notif-badge <%= _unreadNotifCount > 0 ? '' : 'hidden' %>"
-                                aria-hidden="true">
-                                <span class="notif-badge-count"><%= _unreadNotifCount > 99 ? '99+' : _unreadNotifCount %></span>
-                            </span>
-                            <span
-                                class="absolute top-12 left-1/2 -translate-x-1/2 scale-0 group-hover:scale-100 group-focus-visible:scale-100 transition-all bg-slate-800 text-white text-xs px-2.5 py-1 rounded shadow-lg pointer-events-none whitespace-nowrap z-50">
-                                Notifications
-                            </span>
+                            <% const _unreadNotifCount=(typeof notifications !=='undefined' &&
+                                Array.isArray(notifications)) ? notifications.filter(n=> !n.is_read).length : 0; %>
+                                <span
+                                    class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black leading-none rounded-full border-2 border-white shadow-sm flex items-center justify-center notif-badge <%= _unreadNotifCount > 0 ? '' : 'hidden' %>"
+                                    aria-hidden="true">
+                                    <span class="notif-badge-count">
+                                        <%= _unreadNotifCount> 99 ? '99+' : _unreadNotifCount %>
+                                    </span>
+                                </span>
+                                <span
+                                    class="absolute top-12 left-1/2 -translate-x-1/2 scale-0 group-hover:scale-100 group-focus-visible:scale-100 transition-all bg-slate-800 text-white text-xs px-2.5 py-1 rounded shadow-lg pointer-events-none whitespace-nowrap z-50">
+                                    Notifications
+                                </span>
                         </button>
 
                         <!-- User Profile Dropdown -->
@@ -539,702 +562,801 @@
                 <!-- Main Scrollable Body Area -->
                 <div class="flex-1 overflow-y-auto pt-24 pb-12 px-4 md:px-8 space-y-6" id="mainScroll">
 
-                    <% if (typeof syBlocked !== 'undefined' && syBlocked) { %>
-                    <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold shadow-xs">
-                        <div class="flex items-center gap-2.5">
-                            <i class="fas fa-shield-alt text-amber-600 text-sm"></i>
-                            <span>Action blocked: Question bank entries and telemetry records are restricted to the currently active School Year.</span>
-                        </div>
-                        <a href="/teacher/question-bank" class="text-amber-700 hover:text-amber-900 font-bold whitespace-nowrap">Dismiss</a>
-                    </div>
-                    <% } %>
-
-                    <% if (typeof currentSY === 'undefined' || !currentSY) { %>
-                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50/90 border border-amber-200 shadow-xs">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
-                                <i class="fas fa-calendar-times"></i>
-                            </div>
-                            <div>
-                                <p class="text-xs font-black uppercase tracking-wider text-amber-800">No Active School Year Open</p>
-                                <p class="text-xs font-semibold text-amber-900/80 mt-0.5">Question bank challenges and telemetry insights are hidden until an active School Year is opened.</p>
-                            </div>
-                        </div>
-                    </div>
-                    <% } %>
-
-                    <!-- 1. Top KPI Summary Cards -->
-                    <div id="qbankKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <% if (typeof syBlocked !=='undefined' && syBlocked) { %>
                         <div
-                            class="bg-white p-5 rounded-2xl border border-cyan-100/80 shadow-sm flex items-center justify-between">
-                                <div>
-                                    <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Questions
-                                    </p>
-                                    <h3 class="text-2xl font-black text-slate-800 mt-1">
-                                        <%= totalQuestions %>
-                                    </h3>
-                                    <p class="text-[11px] text-cyan-600 font-medium mt-0.5">
-                                        <%= topicCount %> Stations Active
-                                    </p>
-                                </div>
-                                <div
-                                    class="w-12 h-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-xl">
-                                    <i class="fas fa-cubes"></i>
-                                </div>
+                            class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold shadow-xs">
+                            <div class="flex items-center gap-2.5">
+                                <i class="fas fa-shield-alt text-amber-600 text-sm"></i>
+                                <span>Action blocked: Question bank entries and telemetry records are restricted to the
+                                    currently active School Year.</span>
                             </div>
-
-                            <div
-                                class="bg-white p-5 rounded-2xl border border-emerald-100/80 shadow-sm flex items-center justify-between">
-                                <div>
-                                    <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Approved & Live
-                                    </p>
-                                    <h3 class="text-2xl font-black text-emerald-600 mt-1">
-                                        <%= approvedCount %>
-                                    </h3>
-                                    <p class="text-[11px] text-emerald-600 font-medium mt-0.5">Ready for Gameplay</p>
-                                </div>
-                                <div
-                                    class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
-                                    <i class="fas fa-check-double"></i>
-                                </div>
-                            </div>
-
-                            <div
-                                class="bg-white p-5 rounded-2xl border border-amber-100/80 shadow-sm flex items-center justify-between">
-                                <div>
-                                    <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending Review
-                                    </p>
-                                    <h3 class="text-2xl font-black text-amber-600 mt-1">
-                                        <%= pendingCount %>
-                                    </h3>
-                                    <p class="text-[11px] text-amber-600 font-medium mt-0.5">Admin Queue</p>
-                                </div>
-                                <div
-                                    class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
-                                    <i class="fas fa-hourglass-half"></i>
-                                </div>
-                            </div>
-
-                            <div
-                                class="bg-white p-5 rounded-2xl border border-rose-100/80 shadow-sm flex items-center justify-between">
-                                <div>
-                                    <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Needs Revision
-                                    </p>
-                                    <h3 class="text-2xl font-black text-rose-600 mt-1">
-                                        <%= rejectedCount %>
-                                    </h3>
-                                    <p class="text-[11px] text-rose-600 font-medium mt-0.5">Feedback Provided</p>
-                                </div>
-                                <div
-                                    class="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
-                                    <i class="fas fa-triangle-exclamation"></i>
-                                </div>
-                            </div>
+                            <a href="/teacher/question-bank"
+                                class="text-amber-700 hover:text-amber-900 font-bold whitespace-nowrap">Dismiss</a>
                         </div>
+                        <% } %>
 
-                        <!-- 2. Primary Navigation Tabs & Action Toolbar -->
-                        <div
-                            class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-sm">
-                            <!-- Navigation Tabs -->
-                            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                                <button class="tab-btn active" id="tabNav-repo" onclick="switchMainTab('repo')">
-                                    <i class="fas fa-boxes-stacked text-cyan-600"></i>
-                                    <span>Question Repository</span>
-                                </button>
-                                <button class="tab-btn" id="tabNav-status" onclick="switchMainTab('status')">
-                                    <i class="fas fa-shield-halved text-amber-500"></i>
-                                    <span>Approval Queue</span>
-                                    <% if (pendingCount> 0 || rejectedCount > 0) { %>
-                                        <span
-                                            class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700">
-                                            <%= pendingCount + rejectedCount %>
-                                        </span>
-                                        <% } %>
-                                </button>
-                                <button class="tab-btn" id="tabNav-telemetry" onclick="switchMainTab('telemetry')">
-                                    <i class="fas fa-chart-line text-indigo-500"></i>
-                                    <span>Gameplay Accuracy</span>
-                                </button>
-                            </div>
-
-                            <!-- Primary Action CTA -->
-                            <div class="flex items-center gap-2">
-                                <button onclick="openAuthorModal()"
-                                    class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-cyan-200 transition transform hover:-translate-y-0.5 cursor-pointer">
-                                    <i class="fas fa-plus"></i>
-                                    <span>Author New Question</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- ════════════════════════════════════════════════════════════════ -->
-                        <!-- TAB 1: QUESTION REPOSITORY                                     -->
-                        <!-- ════════════════════════════════════════════════════════════════ -->
-                        <div id="tabContent-repo" class="space-y-4">
-                            <!-- Search & Filters Toolbar -->
-                            <div
-                                class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/70 shadow-sm">
-                                <div class="flex items-center gap-2 flex-1 min-w-[240px]">
-                                    <div class="relative w-full max-w-md">
-                                        <i class="fas fa-search absolute left-3.5 top-3 text-slate-400 text-xs"></i>
-                                        <input type="text" id="repoSearch" oninput="filterQuestions()"
-                                            placeholder="Search challenge prompts, target answers, or codes…"
-                                            class="search-input w-full">
+                            <% if (typeof currentSY==='undefined' || !currentSY) { %>
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50/90 border border-amber-200 shadow-xs">
+                                    <div class="flex items-center gap-3">
+                                        <div
+                                            class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+                                            <i class="fas fa-calendar-times"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs font-black uppercase tracking-wider text-amber-800">No
+                                                Active School Year Open</p>
+                                            <p class="text-xs font-semibold text-amber-900/80 mt-0.5">Question bank
+                                                challenges and telemetry insights are hidden until an active School Year
+                                                is opened.</p>
+                                        </div>
                                     </div>
                                 </div>
+                                <% } %>
 
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <select id="repoLevelFilter" onchange="filterQuestions()" class="filter-select">
-                                        <option value="">All Stations (Levels 1–12)</option>
-                                        <% for (let lvl=1; lvl <=12; lvl++) { %>
-                                            <% const m=(LEVEL_MACHINES && LEVEL_MACHINES[lvl]) || { name: 'Station ' +
-                                                lvl }; %>
-                                                <option value="<%= lvl %>">Level <%= lvl %>: <%= m.name %>
-                                                </option>
-                                                <% } %>
-                                    </select>
-
-                                    <select id="repoDiffFilter" onchange="filterQuestions()" class="filter-select">
-                                        <option value="">All Difficulties</option>
-                                        <option value="Easy">Easy</option>
-                                        <option value="Average">Average</option>
-                                        <option value="Difficult">Difficult</option>
-                                    </select>
-
-                                    <select id="repoStatusFilter" onchange="filterQuestions()" class="filter-select">
-                                        <option value="">All Statuses</option>
-                                        <option value="Approved">Approved Only</option>
-                                        <option value="Pending">Pending Review</option>
-                                        <option value="Rejected">Revision Needed</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <!-- Questions List Grid -->
-                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="questionsGrid">
-                                <% if (!questions || questions.length===0) { %>
-                                    <div
-                                        class="col-span-full bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
-                                        <i class="fas fa-flask-vial text-4xl mb-3 text-cyan-400 block"></i>
-                                        <h4 class="text-base font-bold text-slate-700">No Chemistry Questions Authored
-                                            Yet</h4>
-                                        <p class="text-xs text-slate-400 mt-1">Click "Author New Question" above to
-                                            construct your first arcade challenge.</p>
-                                    </div>
-                                    <% } %>
-
-                                        <% questions.forEach(function(q) { %>
-                                            <div class="q-card p-5 flex flex-col justify-between"
-                                                data-qid="<%= q.question_id %>" data-level="<%= q.level_number %>"
-                                                data-diff="<%= q.difficulty %>"
-                                                data-status="<%= q.verification_status %>"
-                                                data-prompt="<%= (q.prompt || '').toLowerCase() %>"
-                                                data-code="<%= (q.question_code || '').toLowerCase() %>"
-                                                data-ans="<%= (q.answer_text || '').toLowerCase() %>">
-
-                                                <div>
-                                                    <!-- Header Badges -->
-                                                    <div class="flex items-center justify-between gap-2 mb-3">
-                                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                                            <span
-                                                                class="px-2.5 py-0.5 rounded-md bg-cyan-100 text-cyan-800 text-[10px] font-black uppercase tracking-wider">
-                                                                Level <%= q.level_number %>
-                                                            </span>
-                                                            <span
-                                                                class="px-2 py-0.5 rounded-md text-[10px] font-extrabold <%= q.difficulty === 'Easy' ? 'diff-easy' : (q.difficulty === 'Difficult' ? 'diff-difficult' : 'diff-average') %>">
-                                                                <%= q.difficulty %>
-                                                            </span>
-                                                        </div>
-
-                                                        <div>
-                                                            <% if (q.verification_status==='Approved' ) { %>
-                                                                <span class="badge-status badge-approved"><i
-                                                                        class="fas fa-check-circle"></i> Live</span>
-                                                                <% } else if (q.verification_status==='Pending' ) { %>
-                                                                    <span class="badge-status badge-pending"><i
-                                                                            class="fas fa-clock"></i> Pending</span>
-                                                                    <% } else { %>
-                                                                        <span class="badge-status badge-rejected"><i
-                                                                                class="fas fa-circle-exclamation"></i>
-                                                                            Revision</span>
-                                                                        <% } %>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Station Name & Code -->
-                                                    <div
-                                                        class="flex items-center justify-between text-xs text-slate-400 font-semibold mb-1">
-                                                        <span class="text-cyan-700 font-bold">
-                                                            <%= q.machine_name %>
-                                                        </span>
-                                                        <span class="font-mono text-slate-400">#<%= q.question_code ||
-                                                                ('Q' + q.question_id) %></span>
-                                                    </div>
-
-                                                    <!-- Question Prompt -->
-                                                    <p
-                                                        class="text-sm font-bold text-slate-800 line-clamp-3 leading-snug mt-1.5 mb-3">
-                                                        <%= q.prompt %>
-                                                    </p>
-
-                                                    <!-- Visual In-Game Slots & Solution Display (No raw code!) -->
-                                                    <div
-                                                        class="bg-slate-50 border border-slate-200/80 p-3 rounded-xl mb-3 space-y-2">
-                                                        <div class="flex items-center justify-between text-[11px]">
-                                                            <span
-                                                                class="text-slate-400 font-bold uppercase tracking-wider">In-Game
-                                                                Solution</span>
-                                                            <span
-                                                                class="font-mono font-extrabold text-cyan-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                                                                <%= q.answer_text %>
-                                                            </span>
-                                                        </div>
-
-                                                        <!-- Parse and render visual badges for steps -->
-                                                        <div
-                                                            class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/50">
-                                                            <% let parsedSteps=[]; try { parsedSteps=typeof
-                                                                q.steps_json==='string' ? JSON.parse(q.steps_json) :
-                                                                (q.steps_json || []); } catch(e) { parsedSteps=[]; } %>
-                                                                <% parsedSteps.forEach(function(s) { %>
-                                                                    <% if (s.type==='pick_seq' || s.type==='pick_set' )
-                                                                        { %>
-                                                                        <div
-                                                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                                                                            <i class="fas fa-atom text-cyan-500"></i>
-                                                                            <span>Slots:</span>
-                                                                            <span class="font-mono text-cyan-700">
-                                                                                <%= Array.isArray(s.answer) ?
-                                                                                    s.answer.join(' + ') : s.answer %>
-                                                </span>
+                                    <!-- 1. Top KPI Summary Cards -->
+                                    <div id="qbankKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                        <div
+                                            class="bg-white p-5 rounded-2xl border border-cyan-100/80 shadow-sm flex items-center justify-between">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                    Total Questions
+                                                </p>
+                                                <h3 class="text-2xl font-black text-slate-800 mt-1">
+                                                    <%= totalQuestions %>
+                                                </h3>
+                                                <p class="text-[11px] text-cyan-600 font-medium mt-0.5">
+                                                    <%= topicCount %> Stations Active
+                                                </p>
                                             </div>
-                                        <% } else if (s.type === ' dial') { %>
+                                            <div
+                                                class="w-12 h-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-cubes"></i>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="bg-white p-5 rounded-2xl border border-emerald-100/80 shadow-sm flex items-center justify-between">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                    Approved & Live
+                                                </p>
+                                                <h3 class="text-2xl font-black text-emerald-600 mt-1">
+                                                    <%= approvedCount %>
+                                                </h3>
+                                                <p class="text-[11px] text-emerald-600 font-medium mt-0.5">Ready for
+                                                    Gameplay</p>
+                                            </div>
+                                            <div
+                                                class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-check-double"></i>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="bg-white p-5 rounded-2xl border border-amber-100/80 shadow-sm flex items-center justify-between">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                    Pending Review
+                                                </p>
+                                                <h3 class="text-2xl font-black text-amber-600 mt-1">
+                                                    <%= pendingCount %>
+                                                </h3>
+                                                <p class="text-[11px] text-amber-600 font-medium mt-0.5">Admin Queue</p>
+                                            </div>
+                                            <div
+                                                class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-hourglass-half"></i>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="bg-white p-5 rounded-2xl border border-rose-100/80 shadow-sm flex items-center justify-between">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                    Needs Revision
+                                                </p>
+                                                <h3 class="text-2xl font-black text-rose-600 mt-1">
+                                                    <%= rejectedCount %>
+                                                </h3>
+                                                <p class="text-[11px] text-rose-600 font-medium mt-0.5">Feedback
+                                                    Provided</p>
+                                            </div>
+                                            <div
+                                                class="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-triangle-exclamation"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 2. Primary Navigation Tabs & Action Toolbar -->
+                                    <div
+                                        class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-sm">
+                                        <!-- Navigation Tabs -->
+                                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                            <button class="tab-btn active" id="tabNav-repo"
+                                                onclick="switchMainTab('repo')">
+                                                <i class="fas fa-boxes-stacked text-cyan-600"></i>
+                                                <span>Question Repository</span>
+                                            </button>
+                                            <button class="tab-btn" id="tabNav-status"
+                                                onclick="switchMainTab('status')">
+                                                <i class="fas fa-shield-halved text-amber-500"></i>
+                                                <span>Approval Queue</span>
+                                                <% if (pendingCount> 0 || rejectedCount > 0) { %>
+                                                    <span
+                                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700">
+                                                        <%= pendingCount + rejectedCount %>
+                                                    </span>
+                                                    <% } %>
+                                            </button>
+                                            <button class="tab-btn" id="tabNav-telemetry"
+                                                onclick="switchMainTab('telemetry')">
+                                                <i class="fas fa-chart-line text-indigo-500"></i>
+                                                <span>Gameplay Accuracy</span>
+                                            </button>
+                                        </div>
+
+                                        <!-- Primary Action CTA -->
+                                        <div class="flex items-center gap-2">
+                                            <button onclick="openAuthorModal()"
+                                                class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-cyan-200 transition transform hover:-translate-y-0.5 cursor-pointer">
+                                                <i class="fas fa-plus"></i>
+                                                <span>Author New Question</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- ════════════════════════════════════════════════════════════════ -->
+                                    <!-- TAB 1: QUESTION REPOSITORY                                     -->
+                                    <!-- ════════════════════════════════════════════════════════════════ -->
+                                    <div id="tabContent-repo" class="space-y-4">
+                                        <!-- Search & Filters Toolbar -->
+                                        <div
+                                            class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/70 shadow-sm">
+                                            <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+                                                <div class="relative w-full max-w-md">
+                                                    <i
+                                                        class="fas fa-search absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                                                    <input type="text" id="repoSearch" oninput="filterQuestions()"
+                                                        placeholder="Search challenge prompts, target answers, or codes…"
+                                                        class="search-input w-full">
+                                                </div>
+                                            </div>
+
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <select id="repoLevelFilter" onchange="filterQuestions()"
+                                                    class="filter-select">
+                                                    <option value="">All Stations (Levels 1–12)</option>
+                                                    <% for (let lvl=1; lvl <=12; lvl++) { %>
+                                                        <% const m=(LEVEL_MACHINES && LEVEL_MACHINES[lvl]) || {
+                                                            name: 'Station ' + lvl }; %>
+                                                            <option value="<%= lvl %>">Level <%= lvl %>: <%= m.name %>
+                                                            </option>
+                                                            <% } %>
+                                                </select>
+
+                                                <select id="repoDiffFilter" onchange="filterQuestions()"
+                                                    class="filter-select">
+                                                    <option value="">All Difficulties</option>
+                                                    <option value="Easy">Easy</option>
+                                                    <option value="Average">Average</option>
+                                                    <option value="Difficult">Difficult</option>
+                                                </select>
+
+                                                <select id="repoStatusFilter" onchange="filterQuestions()"
+                                                    class="filter-select">
+                                                    <option value="">All Statuses</option>
+                                                    <option value="Approved">Approved Only</option>
+                                                    <option value="Pending">Pending Review</option>
+                                                    <option value="Rejected">Revision Needed</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <!-- Questions List Grid -->
+                                        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+                                            id="questionsGrid">
+                                            <% if (!questions || questions.length===0) { %>
+                                                <div
+                                                    class="col-span-full bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
+                                                    <i class="fas fa-flask-vial text-4xl mb-3 text-cyan-400 block"></i>
+                                                    <h4 class="text-base font-bold text-slate-700">No Chemistry
+                                                        Questions Authored
+                                                        Yet</h4>
+                                                    <p class="text-xs text-slate-400 mt-1">Click "Author New Question"
+                                                        above to
+                                                        construct your first arcade challenge.</p>
+                                                </div>
+                                                <% } %>
+
+                                                    <% questions.forEach(function(q) { %>
+                                                        <div class="q-card p-5 flex flex-col justify-between"
+                                                            data-qid="<%= q.question_id %>"
+                                                            data-level="<%= q.level_number %>"
+                                                            data-diff="<%= q.difficulty %>"
+                                                            data-status="<%= q.verification_status %>"
+                                                            data-prompt="<%= (q.prompt || '').toLowerCase() %>"
+                                                            data-code="<%= (q.question_code || '').toLowerCase() %>"
+                                                            data-ans="<%= (q.answer_text || '').toLowerCase() %>">
+
+                                                            <div>
+                                                                <!-- Header Badges -->
+                                                                <div
+                                                                    class="flex items-center justify-between gap-2 mb-3">
+                                                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                                                        <span
+                                                                            class="px-2.5 py-0.5 rounded-md bg-cyan-100 text-cyan-800 text-[10px] font-black uppercase tracking-wider">
+                                                                            Level <%= q.level_number %>
+                                                                        </span>
+                                                                        <span
+                                                                            class="px-2 py-0.5 rounded-md text-[10px] font-extrabold <%= q.difficulty === 'Easy' ? 'diff-easy' : (q.difficulty === 'Difficult' ? 'diff-difficult' : 'diff-average') %>">
+                                                                            <%= q.difficulty %>
+                                                                        </span>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <% if (q.verification_status==='Approved' ) { %>
+                                                                            <span class="badge-status badge-approved"><i
+                                                                                    class="fas fa-check-circle"></i>
+                                                                                Live</span>
+                                                                            <% } else if
+                                                                                (q.verification_status==='Pending' ) {
+                                                                                %>
+                                                                                <span
+                                                                                    class="badge-status badge-pending"><i
+                                                                                        class="fas fa-clock"></i>
+                                                                                    Pending</span>
+                                                                                <% } else { %>
+                                                                                    <span
+                                                                                        class="badge-status badge-rejected"><i
+                                                                                            class="fas fa-circle-exclamation"></i>
+                                                                                        Revision</span>
+                                                                                    <% } %>
+                                                                    </div>
+                                                                </div>
+
+                                                                <!-- Station Name & Code -->
+                                                                <div
+                                                                    class="flex items-center justify-between text-xs text-slate-400 font-semibold mb-1">
+                                                                    <span class="text-cyan-700 font-bold">
+                                                                        <%= q.machine_name %>
+                                                                    </span>
+                                                                    <span class="font-mono text-slate-400">#<%=
+                                                                            q.question_code || ('Q' + q.question_id) %>
+                                                                    </span>
+                                                                </div>
+
+                                                                <!-- Question Prompt -->
+                                                                <p
+                                                                    class="text-sm font-bold text-slate-800 line-clamp-3 leading-snug mt-1.5 mb-3 chem-formula-prompt">
+                                                                    <%= q.prompt %>
+                                                                </p>
+
+                                                                <!-- Visual In-Game Slots & Solution Display (No raw code!) -->
+                                                                <div
+                                                                    class="bg-slate-50 border border-slate-200/80 p-3 rounded-xl mb-3 space-y-2">
+                                                                    <div
+                                                                        class="flex items-center justify-between text-[11px]">
+                                                                        <span
+                                                                            class="text-slate-400 font-bold uppercase tracking-wider">In-Game
+                                                                            Solution</span>
+                                                                        <span
+                                                                            class="font-mono font-extrabold text-cyan-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+                                                                            <%= q.answer_text %>
+                                                                        </span>
+                                                                    </div>
+
+                                                                    <!-- Parse and render visual badges for steps -->
+                                                                    <div
+                                                                        class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/50">
+                                                                        <% let parsedSteps=[]; try { parsedSteps=typeof
+                                                                            q.steps_json==='string' ?
+                                                                            JSON.parse(q.steps_json) : (q.steps_json ||
+                                                                            []); } catch(e) { parsedSteps=[]; } %>
+                                                                            <% parsedSteps.forEach(function(s) { %>
+                                                                                <% if (s.type==='pick_seq' ||
+                                                                                    s.type==='pick_set' ) { %>
                                                                                     <div
                                                                                         class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
                                                                                         <i
-                                                                                            class="fas fa-gauge text-indigo-500"></i>
-                                                                                        <span>
-                                                                                            <%= s.label || 'Dial' %>:
-                                                                                        </span>
+                                                                                            class="fas fa-atom text-cyan-500"></i>
+                                                                                        <span>Slots:</span>
                                                                                         <span
-                                                                                            class="font-mono text-indigo-700">
-                                                                                            <%= s.target %>
-                                                                                                <%= s.unit || '' %>
-                                                                                        </span>
+                                                                                            class="font-mono text-cyan-700">
+                                                                                            <%= Array.isArray(s.answer)
+                                                                                                ? s.answer.join(' + ') : s.answer %>
+                                                </span>
+                                            </div>
+                                        <% } else if (s.type === ' dial') { %>
+                                                                                                <div
+                                                                                                    class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                                                                                                    <i
+                                                                                                        class="fas fa-gauge text-indigo-500"></i>
+                                                                                                    <span>
+                                                                                                        <%= s.label
+                                                                                                            || 'Dial' %>
+                                                                                                            :
+                                                                                                    </span>
+                                                                                                    <span
+                                                                                                        class="font-mono text-indigo-700">
+                                                                                                        <%= s.target %>
+                                                                                                            <%= s.unit
+                                                                                                                || '' %>
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                                <% } else if
+                                                                                                    (s.type==='choice' )
+                                                                                                    { %>
+                                                                                                    <div
+                                                                                                        class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                                                                                                        <i
+                                                                                                            class="fas fa-list-check text-emerald-500"></i>
+                                                                                                        <span
+                                                                                                            class="font-mono text-emerald-700 truncate max-w-[120px]">
+                                                                                                            <%= s.answer
+                                                                                                                %>
+                                                                                                        </span>
+                                                                                                    </div>
+                                                                                                    <% } %>
+                                                                                                        <% }); %>
                                                                                     </div>
-                                                                                    <% } else if (s.type==='choice' ) {
-                                                                                        %>
-                                                                                        <div
-                                                                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                                                                                            <i
-                                                                                                class="fas fa-list-check text-emerald-500"></i>
-                                                                                            <span
-                                                                                                class="font-mono text-emerald-700 truncate max-w-[120px]">
-                                                                                                <%= s.answer %>
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        <% } %>
-                                                                                            <% }); %>
-                                                                        </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Card Footer Info & Actions -->
-                                                    <div
-                                                        class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                                                        <div
-                                                            class="flex items-center gap-3 text-slate-400 font-semibold text-[11px]">
-                                                            <span><i class="far fa-clock mr-1 text-slate-300"></i>
-                                                                <%= q.time_limit_s || 90 %>s
-                                                            </span>
-                                                            <span><i class="fas fa-award mr-1 text-slate-300"></i>
-                                                                <%= q.points || 1 %> pt
-                                                            </span>
-                                                        </div>
-
-                                                        <div class="flex items-center gap-1">
-                                                            <button onclick="openLinkDrawer(<%= q.question_id %>)"
-                                                                title="Link to Assessment"
-                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 transition cursor-pointer">
-                                                                <i class="fas fa-link"></i>
-                                                            </button>
-                                                            <button onclick="openEditModal(<%= q.question_id %>)"
-                                                                title="Edit Question"
-                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer">
-                                                                <i class="fas fa-pen"></i>
-                                                            </button>
-                                                            <button onclick="deleteQuestion(<%= q.question_id %>)"
-                                                                title="Deactivate"
-                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
-                                                                <i class="fas fa-trash-can"></i>
-                                                            </button>
-                                                        </div>
-                                                    </div>
-
-                                                </div>
-                                                <% }); %>
-                                            </div>
-                            </div>
-
-                            <!-- ════════════════════════════════════════════════════════════════ -->
-                            <!-- TAB 2: APPROVAL QUEUE & QUALITY CONTROL                         -->
-                            <!-- ════════════════════════════════════════════════════════════════ -->
-                            <div id="tabContent-status" class="hidden space-y-4">
-                                <div class="flex gap-2 border-b border-slate-200 pb-3">
-                                    <button
-                                        class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-sm"
-                                        id="subtab-pending-btn" onclick="switchSubQueue('pending')">
-                                        <i class="fas fa-clock mr-1.5"></i> Pending Review (<%= pendingCount %>)
-                                    </button>
-                                    <button
-                                        class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
-                                        id="subtab-approved-btn" onclick="switchSubQueue('approved')">
-                                        <i class="fas fa-check-circle mr-1.5 text-emerald-500"></i> Approved & Active (
-                                        <%= approvedCount %>)
-                                    </button>
-                                    <button
-                                        class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
-                                        id="subtab-rejected-btn" onclick="switchSubQueue('rejected')">
-                                        <i class="fas fa-circle-exclamation mr-1.5 text-rose-500"></i> Revision
-                                        Requested (<%= rejectedCount %>)
-                                    </button>
-                                </div>
-
-                                <!-- Sub-queue 1: Pending -->
-                                <div id="subqueue-pending" class="space-y-3">
-                                    <% const pendingItems=questions.filter(q=> q.verification_status === 'Pending'); %>
-                                        <% if (pendingItems.length===0) { %>
-                                            <div
-                                                class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
-                                                <i class="fas fa-circle-check text-4xl mb-3 text-emerald-400 block"></i>
-                                                <h4 class="text-base font-bold text-slate-700">All Caught Up!</h4>
-                                                <p class="text-xs text-slate-400 mt-1">You have no questions waiting for
-                                                    administrator review.</p>
-                                            </div>
-                                            <% } %>
-
-                                                <% pendingItems.forEach(function(q) { %>
-                                                    <div
-                                                        class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                                        <div class="space-y-1.5 max-w-2xl">
-                                                            <div class="flex items-center gap-2">
-                                                                <span
-                                                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">Pending
-                                                                    Review</span>
-                                                                <span class="text-xs font-bold text-cyan-800">Level <%=
-                                                                        q.level_number %>: <%= q.machine_name %></span>
-                                                            </div>
-                                                            <h4 class="text-sm font-bold text-slate-800">
-                                                                <%= q.prompt %>
-                                                            </h4>
-                                                            <p class="text-xs text-slate-500 font-mono">Target Answer:
-                                                                <strong>
-                                                                    <%= q.answer_text %>
-                                                                </strong></p>
-                                                        </div>
-
-                                                        <div class="flex items-center gap-2 flex-shrink-0">
-                                                            <button onclick="openEditModal(<%= q.question_id %>)"
-                                                                class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                                                                <i class="fas fa-pen mr-1 text-cyan-600"></i> Edit
-                                                            </button>
-                                                            <button onclick="cancelSubmission(<%= q.question_id %>)"
-                                                                class="px-3.5 py-2 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50">
-                                                                <i class="fas fa-ban mr-1"></i> Cancel
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <% }); %>
-                                </div>
-
-                                <!-- Sub-queue 2: Approved -->
-                                <div id="subqueue-approved" class="hidden space-y-3">
-                                    <% const approvedItems=questions.filter(q=> q.verification_status === 'Approved');
-                                        %>
-                                        <% approvedItems.forEach(function(q) { %>
-                                            <div
-                                                class="bg-white p-5 rounded-2xl border border-emerald-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                                <div class="space-y-1.5 max-w-2xl">
-                                                    <div class="flex items-center gap-2">
-                                                        <span
-                                                            class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">✓
-                                                            In-Game Rotation</span>
-                                                        <span class="text-xs font-bold text-slate-700">Level <%=
-                                                                q.level_number %>: <%= q.machine_name %></span>
-                                                    </div>
-                                                    <h4 class="text-sm font-bold text-slate-800">
-                                                        <%= q.prompt %>
-                                                    </h4>
-                                                    <p class="text-xs text-slate-500 font-mono">Target: <strong>
-                                                            <%= q.answer_text %>
-                                                        </strong></p>
-                                                </div>
-
-                                                <div class="text-right text-xs text-slate-400">
-                                                    <span
-                                                        class="inline-flex items-center gap-1 text-emerald-600 font-bold">
-                                                        <i class="fas fa-shield-check"></i> Verified
-                                                    </span>
-                                                    <p class="text-[11px] mt-0.5">
-                                                        <%= q.verified_at ? new Date(q.verified_at).toLocaleDateString()
-                                                            : 'Active' %>
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <% }); %>
-                                </div>
-
-                                <!-- Sub-queue 3: Revision Requested -->
-                                <div id="subqueue-rejected" class="hidden space-y-3">
-                                    <% const rejectedItems=questions.filter(q=> q.verification_status === 'Rejected');
-                                        %>
-                                        <% if (rejectedItems.length===0) { %>
-                                            <div
-                                                class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
-                                                <i class="fas fa-thumbs-up text-4xl mb-3 text-indigo-400 block"></i>
-                                                <h4 class="text-base font-bold text-slate-700">No Revisions Needed</h4>
-                                                <p class="text-xs text-slate-400 mt-1">All of your submissions have
-                                                    either passed or are currently in review.</p>
-                                            </div>
-                                            <% } %>
-
-                                                <% rejectedItems.forEach(function(q) { %>
-                                                    <div
-                                                        class="bg-white p-6 rounded-2xl border-2 border-rose-200 shadow-sm space-y-3">
-                                                        <div class="flex items-start justify-between gap-4">
-                                                            <div>
-                                                                <div class="flex items-center gap-2 mb-1.5">
-                                                                    <span
-                                                                        class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">Revision
-                                                                        Requested</span>
-                                                                    <span class="text-xs font-bold text-slate-600">Level
-                                                                        <%= q.level_number %>: <%= q.machine_name %>
-                                                                                </span>
+                                                                    </div>
                                                                 </div>
-                                                                <h4 class="text-sm font-bold text-slate-800">
+
+                                                                <!-- Card Footer Info & Actions -->
+                                                                <div
+                                                                    class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                                                                    <div
+                                                                        class="flex items-center gap-3 text-slate-400 font-semibold text-[11px]">
+                                                                        <span><i
+                                                                                class="far fa-clock mr-1 text-slate-300"></i>
+                                                                            <%= q.time_limit_s || 90 %>s
+                                                                        </span>
+                                                                        <span><i
+                                                                                class="fas fa-award mr-1 text-slate-300"></i>
+                                                                            <%= q.points || 1 %> pt
+                                                                        </span>
+                                                                    </div>
+
+                                                                    <div class="flex items-center gap-1">
+                                                                        <button
+                                                                            onclick="openLinkDrawer(<%= q.question_id %>)"
+                                                                            title="Link to Assessment"
+                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 transition cursor-pointer">
+                                                                            <i class="fas fa-link"></i>
+                                                                        </button>
+                                                                        <button
+                                                                            onclick="openEditModal(<%= q.question_id %>)"
+                                                                            title="Edit Question"
+                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer">
+                                                                            <i class="fas fa-pen"></i>
+                                                                        </button>
+                                                                        <button
+                                                                            onclick="deleteQuestion(<%= q.question_id %>)"
+                                                                            title="Deactivate"
+                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                                                                            <i class="fas fa-trash-can"></i>
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                            </div>
+                                                            <% }); %>
+                                                        </div>
+                                        </div>
+
+                                        <!-- ════════════════════════════════════════════════════════════════ -->
+                                        <!-- TAB 2: APPROVAL QUEUE & QUALITY CONTROL                         -->
+                                        <!-- ════════════════════════════════════════════════════════════════ -->
+                                        <div id="tabContent-status" class="hidden space-y-4">
+                                            <div class="flex gap-2 border-b border-slate-200 pb-3">
+                                                <button
+                                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-sm"
+                                                    id="subtab-pending-btn" onclick="switchSubQueue('pending')">
+                                                    <i class="fas fa-clock mr-1.5"></i> Pending Review (<%= pendingCount
+                                                        %>)
+                                                </button>
+                                                <button
+                                                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                                                    id="subtab-approved-btn" onclick="switchSubQueue('approved')">
+                                                    <i class="fas fa-check-circle mr-1.5 text-emerald-500"></i> Approved
+                                                    & Active (
+                                                    <%= approvedCount %>)
+                                                </button>
+                                                <button
+                                                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                                                    id="subtab-rejected-btn" onclick="switchSubQueue('rejected')">
+                                                    <i class="fas fa-circle-exclamation mr-1.5 text-rose-500"></i>
+                                                    Revision
+                                                    Requested (<%= rejectedCount %>)
+                                                </button>
+                                            </div>
+
+                                            <!-- Sub-queue 1: Pending -->
+                                            <div id="subqueue-pending" class="space-y-3">
+                                                <% const pendingItems=questions.filter(q=> q.verification_status ===
+                                                    'Pending'); %>
+                                                    <% if (pendingItems.length===0) { %>
+                                                        <div
+                                                            class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
+                                                            <i
+                                                                class="fas fa-circle-check text-4xl mb-3 text-emerald-400 block"></i>
+                                                            <h4 class="text-base font-bold text-slate-700">All Caught
+                                                                Up!</h4>
+                                                            <p class="text-xs text-slate-400 mt-1">You have no questions
+                                                                waiting for
+                                                                administrator review.</p>
+                                                        </div>
+                                                        <% } %>
+
+                                                            <% pendingItems.forEach(function(q) { %>
+                                                                <div
+                                                                    class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                                    <div class="space-y-1.5 max-w-2xl">
+                                                                        <div class="flex items-center gap-2">
+                                                                            <span
+                                                                                class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">Pending
+                                                                                Review</span>
+                                                                            <span
+                                                                                class="text-xs font-bold text-cyan-800">Level
+                                                                                <%= q.level_number %>: <%=
+                                                                                        q.machine_name %>
+                                                                            </span>
+                                                                        </div>
+                                                                        <h4 class="text-sm font-bold text-slate-800 chem-formula-prompt">
+                                                                            <%= q.prompt %>
+                                                                        </h4>
+                                                                        <p class="text-xs text-slate-500 font-mono">
+                                                                            Target Answer:
+                                                                            <strong>
+                                                                                <%= q.answer_text %>
+                                                                            </strong>
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <div class="flex items-center gap-2 flex-shrink-0">
+                                                                        <button
+                                                                            onclick="openEditModal(<%= q.question_id %>)"
+                                                                            class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                                                            <i
+                                                                                class="fas fa-pen mr-1 text-cyan-600"></i>
+                                                                            Edit
+                                                                        </button>
+                                                                        <button
+                                                                            onclick="cancelSubmission(<%= q.question_id %>)"
+                                                                            class="px-3.5 py-2 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50">
+                                                                            <i class="fas fa-ban mr-1"></i> Cancel
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                                <% }); %>
+                                            </div>
+
+                                            <!-- Sub-queue 2: Approved -->
+                                            <div id="subqueue-approved" class="hidden space-y-3">
+                                                <% const approvedItems=questions.filter(q=> q.verification_status ===
+                                                    'Approved');
+                                                    %>
+                                                    <% approvedItems.forEach(function(q) { %>
+                                                        <div
+                                                            class="bg-white p-5 rounded-2xl border border-emerald-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                            <div class="space-y-1.5 max-w-2xl">
+                                                                <div class="flex items-center gap-2">
+                                                                    <span
+                                                                        class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">✓
+                                                                        In-Game Rotation</span>
+                                                                    <span class="text-xs font-bold text-slate-700">Level
+                                                                        <%= q.level_number %>: <%= q.machine_name %>
+                                                                    </span>
+                                                                </div>
+                                                                <h4 class="text-sm font-bold text-slate-800 chem-formula-prompt">
                                                                     <%= q.prompt %>
                                                                 </h4>
-                                                                <p class="text-xs text-slate-500 font-mono mt-1">
-                                                                    Submitted Answer: <strong>
+                                                                <p class="text-xs text-slate-500 font-mono">Target:
+                                                                    <strong>
                                                                         <%= q.answer_text %>
-                                                                    </strong></p>
+                                                                    </strong>
+                                                                </p>
                                                             </div>
 
-                                                            <button onclick="openReviseModal(<%= q.question_id %>)"
-                                                                class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm flex-shrink-0 cursor-pointer">
-                                                                <i class="fas fa-wrench"></i> Revise & Resubmit
-                                                            </button>
+                                                            <div class="text-right text-xs text-slate-400">
+                                                                <span
+                                                                    class="inline-flex items-center gap-1 text-emerald-600 font-bold">
+                                                                    <i class="fas fa-shield-check"></i> Verified
+                                                                </span>
+                                                                <p class="text-[11px] mt-0.5">
+                                                                    <%= q.verified_at ? new
+                                                                        Date(q.verified_at).toLocaleDateString()
+                                                                        : 'Active' %>
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <% }); %>
+                                            </div>
+
+                                            <!-- Sub-queue 3: Revision Requested -->
+                                            <div id="subqueue-rejected" class="hidden space-y-3">
+                                                <% const rejectedItems=questions.filter(q=> q.verification_status ===
+                                                    'Rejected');
+                                                    %>
+                                                    <% if (rejectedItems.length===0) { %>
+                                                        <div
+                                                            class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
+                                                            <i
+                                                                class="fas fa-thumbs-up text-4xl mb-3 text-indigo-400 block"></i>
+                                                            <h4 class="text-base font-bold text-slate-700">No Revisions
+                                                                Needed</h4>
+                                                            <p class="text-xs text-slate-400 mt-1">All of your
+                                                                submissions have
+                                                                either passed or are currently in review.</p>
+                                                        </div>
+                                                        <% } %>
+
+                                                            <% rejectedItems.forEach(function(q) { %>
+                                                                <div
+                                                                    class="bg-white p-6 rounded-2xl border-2 border-rose-200 shadow-sm space-y-3">
+                                                                    <div class="flex items-start justify-between gap-4">
+                                                                        <div>
+                                                                            <div class="flex items-center gap-2 mb-1.5">
+                                                                                <span
+                                                                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">Revision
+                                                                                    Requested</span>
+                                                                                <span
+                                                                                    class="text-xs font-bold text-slate-600">Level
+                                                                                    <%= q.level_number %>: <%=
+                                                                                            q.machine_name %>
+                                                                                </span>
+                                                                            </div>
+                                                                            <h4
+                                                                                class="text-sm font-bold text-slate-800 chem-formula-prompt">
+                                                                                <%= q.prompt %>
+                                                                            </h4>
+                                                                            <p
+                                                                                class="text-xs text-slate-500 font-mono mt-1">
+                                                                                Submitted Answer: <strong>
+                                                                                    <%= q.answer_text %>
+                                                                                </strong></p>
+                                                                        </div>
+
+                                                                        <button
+                                                                            onclick="openReviseModal(<%= q.question_id %>)"
+                                                                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm flex-shrink-0 cursor-pointer">
+                                                                            <i class="fas fa-wrench"></i> Revise &
+                                                                            Resubmit
+                                                                        </button>
+                                                                    </div>
+
+                                                                    <!-- Admin Feedback Callout Box -->
+                                                                    <% if (q.rejection_reason) { %>
+                                                                        <div
+                                                                            class="bg-rose-50 border border-rose-200/80 p-3.5 rounded-xl flex items-start gap-3 text-xs text-rose-800">
+                                                                            <i
+                                                                                class="fas fa-comment-dots text-rose-500 mt-0.5 text-base"></i>
+                                                                            <div>
+                                                                                <span
+                                                                                    class="font-black uppercase tracking-wider text-[10px] block text-rose-900 mb-0.5">Administrator
+                                                                                    Review Feedback:</span>
+                                                                                <p class="font-semibold">
+                                                                                    <%= q.rejection_reason %>
+                                                                                </p>
+                                                                            </div>
+                                                                        </div>
+                                                                        <% } %>
+                                                                </div>
+                                                                <% }); %>
+                                            </div>
+                                        </div>
+
+                                        <!-- ════════════════════════════════════════════════════════════════ -->
+                                        <!-- TAB 3: GAMEPLAY TELEMETRY & PERFORMANCE GAPS                   -->
+                                        <!-- ════════════════════════════════════════════════════════════════ -->
+                                        <div id="tabContent-telemetry" class="hidden space-y-6">
+                                            <!-- Class Selection & Summary Header -->
+                                            <div
+                                                class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                                                <div
+                                                    class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                    <div class="flex items-center gap-3">
+                                                        <div
+                                                            class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-cyan-200">
+                                                            <i class="fas fa-chalkboard-user text-base"></i>
+                                                        </div>
+                                                        <div>
+                                                            <h3 class="text-base font-extrabold text-slate-800">Class
+                                                                Question
+                                                                Performance & Telemetry</h3>
+                                                            <p class="text-xs text-slate-400">Monitor question
+                                                                struggles, error
+                                                                frequencies, and student masteries grouped by class</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="flex items-center gap-2.5 flex-wrap">
+                                                        <div class="flex items-center gap-2">
+                                                            <label
+                                                                class="text-xs font-bold text-slate-500 uppercase tracking-wider">Class:</label>
+                                                            <select id="telemetryClassSelect"
+                                                                onchange="loadClassTelemetry()"
+                                                                class="filter-select font-bold text-cyan-900 border-cyan-200 bg-cyan-50/50">
+                                                                <% if (typeof classes !=='undefined' && classes &&
+                                                                    classes.length>
+                                                                    0) { %>
+                                                                    <% classes.forEach(function(c) { %>
+                                                                        <option value="<%= c.class_id %>">
+                                                                            <%= c.class_name %> (<%= c.subject_name
+                                                                                    || 'Chemistry' %>)
+                                                                        </option>
+                                                                        <% }); %>
+                                                                            <% } else { %>
+                                                                                <option value="">No classes enrolled
+                                                                                </option>
+                                                                                <% } %>
+                                                            </select>
                                                         </div>
 
-                                                        <!-- Admin Feedback Callout Box -->
-                                                        <% if (q.rejection_reason) { %>
-                                                            <div
-                                                                class="bg-rose-50 border border-rose-200/80 p-3.5 rounded-xl flex items-start gap-3 text-xs text-rose-800">
-                                                                <i
-                                                                    class="fas fa-comment-dots text-rose-500 mt-0.5 text-base"></i>
-                                                                <div>
-                                                                    <span
-                                                                        class="font-black uppercase tracking-wider text-[10px] block text-rose-900 mb-0.5">Administrator
-                                                                        Review Feedback:</span>
-                                                                    <p class="font-semibold">
-                                                                        <%= q.rejection_reason %>
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                            <% } %>
+                                                        <button onclick="openClassDeepDive()"
+                                                            class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-sm transition transform hover:-translate-y-0.5 cursor-pointer">
+                                                            <i class="fas fa-users-viewfinder"></i>
+                                                            <span>Deep Dive Class Students</span>
+                                                        </button>
                                                     </div>
-                                                    <% }); %>
-                                </div>
-                            </div>
+                                                </div>
 
-                            <!-- ════════════════════════════════════════════════════════════════ -->
-                            <!-- TAB 3: GAMEPLAY TELEMETRY & PERFORMANCE GAPS                   -->
-                            <!-- ════════════════════════════════════════════════════════════════ -->
-                            <div id="tabContent-telemetry" class="hidden space-y-6">
-                                <!-- Class Selection & Summary Header -->
-                                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
-                                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div class="flex items-center gap-3">
-                                            <div
-                                                class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-cyan-200">
-                                                <i class="fas fa-chalkboard-user text-base"></i>
-                                            </div>
-                                            <div>
-                                                <h3 class="text-base font-extrabold text-slate-800">Class Question
-                                                    Performance & Telemetry</h3>
-                                                <p class="text-xs text-slate-400">Monitor question struggles, error
-                                                    frequencies, and student masteries grouped by class</p>
-                                            </div>
-                                        </div>
-
-                                        <div class="flex items-center gap-2.5 flex-wrap">
-                                            <div class="flex items-center gap-2">
-                                                <label
-                                                    class="text-xs font-bold text-slate-500 uppercase tracking-wider">Class:</label>
-                                                <select id="telemetryClassSelect" onchange="loadClassTelemetry()"
-                                                    class="filter-select font-bold text-cyan-900 border-cyan-200 bg-cyan-50/50">
-                                                    <% if (typeof classes !=='undefined' && classes && classes.length>
-                                                        0) { %>
-                                                        <% classes.forEach(function(c) { %>
-                                                            <option value="<%= c.class_id %>">
-                                                                <%= c.class_name %> (<%= c.subject_name || 'Chemistry'
-                                                                        %>)
-                                                            </option>
-                                                            <% }); %>
-                                                                <% } else { %>
-                                                                    <option value="">No classes enrolled</option>
-                                                                    <% } %>
-                                                </select>
+                                                <!-- Class Telemetry Quick Metric Bar -->
+                                                <div
+                                                    class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+                                                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                                        <span
+                                                            class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Class
+                                                            Enrolled</span>
+                                                        <span class="text-lg font-black text-slate-700"
+                                                            id="classStatEnrolled">—</span>
+                                                    </div>
+                                                    <div class="p-3 bg-cyan-50/50 rounded-xl border border-cyan-100/60">
+                                                        <span
+                                                            class="text-[10px] font-bold text-cyan-700 uppercase tracking-wider block">Arcade
+                                                            Players</span>
+                                                        <span class="text-lg font-black text-cyan-700"
+                                                            id="classStatActive">—</span>
+                                                    </div>
+                                                    <div
+                                                        class="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100/60">
+                                                        <span
+                                                            class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">Class
+                                                            Accuracy</span>
+                                                        <span class="text-lg font-black text-emerald-700"
+                                                            id="classStatAccuracy">—</span>
+                                                    </div>
+                                                    <div
+                                                        class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100/60">
+                                                        <span
+                                                            class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider block">Total
+                                                            Attempts</span>
+                                                        <span class="text-lg font-black text-indigo-700"
+                                                            id="classStatAttempts">—</span>
+                                                    </div>
+                                                </div>
                                             </div>
 
-                                            <button onclick="openClassDeepDive()"
-                                                class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-sm transition transform hover:-translate-y-0.5 cursor-pointer">
-                                                <i class="fas fa-users-viewfinder"></i>
-                                                <span>Deep Dive Class Students</span>
-                                            </button>
-                                        </div>
-                                    </div>
+                                            <!-- 1. Struggling Questions Section (With Pagination) -->
+                                            <div class="section-card p-6 border-amber-200/80 shadow-sm space-y-4">
+                                                <div class="flex items-center justify-between flex-wrap gap-2">
+                                                    <div>
+                                                        <h4
+                                                            class="text-sm font-extrabold text-amber-900 flex items-center gap-2">
+                                                            <i class="fas fa-triangle-exclamation text-amber-500"></i>
+                                                            Struggling
+                                                            Questions (Needs Review in Class)
+                                                        </h4>
+                                                        <p class="text-xs text-slate-400 mt-0.5">Questions students in
+                                                            this class
+                                                            repeatedly failed or timed out during gameplay sessions</p>
+                                                    </div>
+                                                    <span
+                                                        class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800"
+                                                        id="strugglingCountBadge">0 Questions</span>
+                                                </div>
 
-                                    <!-- Class Telemetry Quick Metric Bar -->
-                                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
-                                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                            <span
-                                                class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Class
-                                                Enrolled</span>
-                                            <span class="text-lg font-black text-slate-700"
-                                                id="classStatEnrolled">—</span>
-                                        </div>
-                                        <div class="p-3 bg-cyan-50/50 rounded-xl border border-cyan-100/60">
-                                            <span
-                                                class="text-[10px] font-bold text-cyan-700 uppercase tracking-wider block">Arcade
-                                                Players</span>
-                                            <span class="text-lg font-black text-cyan-700" id="classStatActive">—</span>
-                                        </div>
-                                        <div class="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100/60">
-                                            <span
-                                                class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">Class
-                                                Accuracy</span>
-                                            <span class="text-lg font-black text-emerald-700"
-                                                id="classStatAccuracy">—</span>
-                                        </div>
-                                        <div class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100/60">
-                                            <span
-                                                class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider block">Total
-                                                Attempts</span>
-                                            <span class="text-lg font-black text-indigo-700"
-                                                id="classStatAttempts">—</span>
-                                        </div>
-                                    </div>
-                                </div>
+                                                <div class="overflow-x-auto">
+                                                    <table class="w-full text-left text-sm">
+                                                        <thead>
+                                                            <tr
+                                                                class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                                                                <th class="pb-2.5">Code & Station</th>
+                                                                <th class="pb-2.5">Challenge Prompt</th>
+                                                                <th class="pb-2.5 text-center">Students Who Missed</th>
+                                                                <th class="pb-2.5 text-center">Error Rate</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="strugglingTableBody">
+                                                            <tr>
+                                                                <td colspan="4"
+                                                                    class="py-6 text-center text-slate-400 text-xs">
+                                                                    Loading class question telemetry…</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
 
-                                <!-- 1. Struggling Questions Section (With Pagination) -->
-                                <div class="section-card p-6 border-amber-200/80 shadow-sm space-y-4">
-                                    <div class="flex items-center justify-between flex-wrap gap-2">
-                                        <div>
-                                            <h4 class="text-sm font-extrabold text-amber-900 flex items-center gap-2">
-                                                <i class="fas fa-triangle-exclamation text-amber-500"></i> Struggling
-                                                Questions (Needs Review in Class)
-                                            </h4>
-                                            <p class="text-xs text-slate-400 mt-0.5">Questions students in this class
-                                                repeatedly failed or timed out during gameplay sessions</p>
+                                                <!-- Struggling Pagination Controls -->
+                                                <div
+                                                    class="flex items-center justify-between text-xs pt-3 border-t border-slate-100">
+                                                    <span class="text-slate-400" id="strugglingPageInfo">Page 1 of
+                                                        1</span>
+                                                    <div class="flex items-center gap-1.5">
+                                                        <button onclick="prevStrugglingPage()" id="btnStrugglingPrev"
+                                                            class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                                            <i class="fas fa-chevron-left text-[10px]"></i> Prev
+                                                        </button>
+                                                        <button onclick="nextStrugglingPage()" id="btnStrugglingNext"
+                                                            class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                                            Next <i class="fas fa-chevron-right text-[10px]"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- 2. High-Mastery Questions Section (With Pagination) -->
+                                            <div class="section-card p-6 border-emerald-200/80 shadow-sm space-y-4">
+                                                <div class="flex items-center justify-between flex-wrap gap-2">
+                                                    <div>
+                                                        <h4
+                                                            class="text-sm font-extrabold text-emerald-900 flex items-center gap-2">
+                                                            <i class="fas fa-circle-check text-emerald-500"></i>
+                                                            Mastered Questions
+                                                            (High Competency in Class)
+                                                        </h4>
+                                                        <p class="text-xs text-slate-400 mt-0.5">Questions solved with
+                                                            high accuracy
+                                                            and speed by students in this class</p>
+                                                    </div>
+                                                    <span
+                                                        class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800"
+                                                        id="masteredCountBadge">0 Questions</span>
+                                                </div>
+
+                                                <div class="overflow-x-auto">
+                                                    <table class="w-full text-left text-sm">
+                                                        <thead>
+                                                            <tr
+                                                                class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                                                                <th class="pb-2.5">Code & Station</th>
+                                                                <th class="pb-2.5">Challenge Prompt</th>
+                                                                <th class="pb-2.5 text-center">Students Who Passed</th>
+                                                                <th class="pb-2.5 text-center">Class Accuracy</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="masteredTableBody">
+                                                            <tr>
+                                                                <td colspan="4"
+                                                                    class="py-6 text-center text-slate-400 text-xs">
+                                                                    Loading class question telemetry…</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+
+                                                <!-- Mastered Pagination Controls -->
+                                                <div
+                                                    class="flex items-center justify-between text-xs pt-3 border-t border-slate-100">
+                                                    <span class="text-slate-400" id="masteredPageInfo">Page 1 of
+                                                        1</span>
+                                                    <div class="flex items-center gap-1.5">
+                                                        <button onclick="prevMasteredPage()" id="btnMasteredPrev"
+                                                            class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                                            <i class="fas fa-chevron-left text-[10px]"></i> Prev
+                                                        </button>
+                                                        <button onclick="nextMasteredPage()" id="btnMasteredNext"
+                                                            class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                                            Next <i class="fas fa-chevron-right text-[10px]"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <span
-                                            class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800"
-                                            id="strugglingCountBadge">0 Questions</span>
-                                    </div>
 
-                                    <div class="overflow-x-auto">
-                                        <table class="w-full text-left text-sm">
-                                            <thead>
-                                                <tr
-                                                    class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                                                    <th class="pb-2.5">Code & Station</th>
-                                                    <th class="pb-2.5">Challenge Prompt</th>
-                                                    <th class="pb-2.5 text-center">Students Who Missed</th>
-                                                    <th class="pb-2.5 text-center">Error Rate</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody id="strugglingTableBody">
-                                                <tr>
-                                                    <td colspan="4" class="py-6 text-center text-slate-400 text-xs">
-                                                        Loading class question telemetry…</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
                                     </div>
-
-                                    <!-- Struggling Pagination Controls -->
-                                    <div
-                                        class="flex items-center justify-between text-xs pt-3 border-t border-slate-100">
-                                        <span class="text-slate-400" id="strugglingPageInfo">Page 1 of 1</span>
-                                        <div class="flex items-center gap-1.5">
-                                            <button onclick="prevStrugglingPage()" id="btnStrugglingPrev"
-                                                class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                                                <i class="fas fa-chevron-left text-[10px]"></i> Prev
-                                            </button>
-                                            <button onclick="nextStrugglingPage()" id="btnStrugglingNext"
-                                                class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                                                Next <i class="fas fa-chevron-right text-[10px]"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- 2. High-Mastery Questions Section (With Pagination) -->
-                                <div class="section-card p-6 border-emerald-200/80 shadow-sm space-y-4">
-                                    <div class="flex items-center justify-between flex-wrap gap-2">
-                                        <div>
-                                            <h4 class="text-sm font-extrabold text-emerald-900 flex items-center gap-2">
-                                                <i class="fas fa-circle-check text-emerald-500"></i> Mastered Questions
-                                                (High Competency in Class)
-                                            </h4>
-                                            <p class="text-xs text-slate-400 mt-0.5">Questions solved with high accuracy
-                                                and speed by students in this class</p>
-                                        </div>
-                                        <span
-                                            class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800"
-                                            id="masteredCountBadge">0 Questions</span>
-                                    </div>
-
-                                    <div class="overflow-x-auto">
-                                        <table class="w-full text-left text-sm">
-                                            <thead>
-                                                <tr
-                                                    class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                                                    <th class="pb-2.5">Code & Station</th>
-                                                    <th class="pb-2.5">Challenge Prompt</th>
-                                                    <th class="pb-2.5 text-center">Students Who Passed</th>
-                                                    <th class="pb-2.5 text-center">Class Accuracy</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody id="masteredTableBody">
-                                                <tr>
-                                                    <td colspan="4" class="py-6 text-center text-slate-400 text-xs">
-                                                        Loading class question telemetry…</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    <!-- Mastered Pagination Controls -->
-                                    <div
-                                        class="flex items-center justify-between text-xs pt-3 border-t border-slate-100">
-                                        <span class="text-slate-400" id="masteredPageInfo">Page 1 of 1</span>
-                                        <div class="flex items-center gap-1.5">
-                                            <button onclick="prevMasteredPage()" id="btnMasteredPrev"
-                                                class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                                                <i class="fas fa-chevron-left text-[10px]"></i> Prev
-                                            </button>
-                                            <button onclick="nextMasteredPage()" id="btnMasteredNext"
-                                                class="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                                                Next <i class="fas fa-chevron-right text-[10px]"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
             </main>
 
     </div>
@@ -1299,15 +1421,138 @@
                     </div>
                 </div>
 
-                <!-- 2. Challenge Prompt -->
+                <!-- 2. Challenge Prompt & Chemistry Formula Assistant -->
                 <div>
-                    <label class="block text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
-                        2. Challenge Prompt (Customer Narrative) <span class="text-rose-500">*</span>
-                    </label>
+                    <div class="flex items-center justify-between mb-1.5 flex-wrap gap-2">
+                        <label class="block text-xs font-black uppercase tracking-wider text-slate-500">
+                            2. Challenge Prompt (Customer Narrative) <span class="text-rose-500">*</span>
+                        </label>
+                        <span class="text-[11px] text-cyan-600 font-semibold flex items-center gap-1">
+                            <i class="fas fa-flask text-xs"></i> Chemistry & Formula Assistant
+                        </span>
+                    </div>
+
+                    <!-- Chemistry Formula Formatting Toolbar (Phase 2) -->
+                    <div class="bg-slate-50 border border-slate-200 border-b-0 rounded-t-xl p-2 flex items-center justify-between flex-wrap gap-2 text-xs">
+                        <!-- Toolbar Action Buttons -->
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <!-- Subscript / Superscript Selection Formatters -->
+                            <div class="inline-flex rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                                <button type="button" onclick="formatPromptSelection('sub')" title="Convert selection to Subscript (X₂)" class="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-700 transition">
+                                    X<sub class="text-[9px] font-black">2</sub>
+                                </button>
+                                <button type="button" onclick="formatPromptSelection('sup')" title="Convert selection to Superscript (X²)" class="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-700 border-l border-slate-100 transition">
+                                    X<sup class="text-[9px] font-black">2</sup>
+                                </button>
+                            </div>
+
+                            <!-- Common Units & Exponents -->
+                            <div class="inline-flex rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                                <button type="button" onclick="insertPromptText('cm³')" title="Insert cubic centimeters (cm³)" class="px-2 py-1 hover:bg-cyan-50 hover:text-cyan-700 font-mono text-slate-700 transition">
+                                    cm³
+                                </button>
+                                <button type="button" onclick="insertPromptText('mL')" title="Insert milliliters (mL)" class="px-2 py-1 hover:bg-cyan-50 hover:text-cyan-700 font-mono text-slate-700 border-l border-slate-100 transition">
+                                    mL
+                                </button>
+                                <button type="button" onclick="insertPromptText('g/cm³')" title="Insert g/cm³" class="px-2 py-1 hover:bg-cyan-50 hover:text-cyan-700 font-mono text-slate-700 border-l border-slate-100 transition">
+                                    g/cm³
+                                </button>
+                                <button type="button" onclick="insertPromptText('°C')" title="Insert Degrees Celsius (°C)" class="px-2 py-1 hover:bg-cyan-50 hover:text-cyan-700 font-mono text-slate-700 border-l border-slate-100 transition">
+                                    °C
+                                </button>
+                            </div>
+
+                            <!-- Reaction Arrows & Heat -->
+                            <div class="inline-flex rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                                <button type="button" onclick="insertPromptText(' → ')" title="Insert reaction arrow (→)" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-700 transition">
+                                    →
+                                </button>
+                                <button type="button" onclick="insertPromptText(' ⇌ ')" title="Insert equilibrium arrow (⇌)" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-700 border-l border-slate-100 transition">
+                                    ⇌
+                                </button>
+                                <button type="button" onclick="insertPromptText('Δ')" title="Insert Delta / Heat (Δ)" class="px-2 py-1 hover:bg-slate-100 font-bold text-slate-700 border-l border-slate-100 transition">
+                                    Δ
+                                </button>
+                            </div>
+
+                            <!-- Physical States of Matter -->
+                            <div class="inline-flex rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                                <button type="button" onclick="insertPromptText('(aq)')" title="Aqueous (aq)" class="px-1.5 py-1 hover:bg-slate-100 text-[11px] text-slate-600 font-medium transition">
+                                    (aq)
+                                </button>
+                                <button type="button" onclick="insertPromptText('(s)')" title="Solid (s)" class="px-1.5 py-1 hover:bg-slate-100 text-[11px] text-slate-600 font-medium border-l border-slate-100 transition">
+                                    (s)
+                                </button>
+                                <button type="button" onclick="insertPromptText('(l)')" title="Liquid (l)" class="px-1.5 py-1 hover:bg-slate-100 text-[11px] text-slate-600 font-medium border-l border-slate-100 transition">
+                                    (l)
+                                </button>
+                                <button type="button" onclick="insertPromptText('(g)')" title="Gas (g)" class="px-1.5 py-1 hover:bg-slate-100 text-[11px] text-slate-600 font-medium border-l border-slate-100 transition">
+                                    (g)
+                                </button>
+                            </div>
+
+                            <!-- LaTeX / Formula Delimiter Wrapper -->
+                            <button type="button" onclick="formatPromptSelection('math')" title="Wrap selection in LaTeX math delimiters ($...$)" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs flex items-center gap-1 transition shadow-2xs">
+                                <span class="font-serif italic font-bold">fx</span> Formula
+                            </button>
+                        </div>
+
+                        <!-- Subscripts / Superscripts Palette Toggle -->
+                        <div class="flex items-center gap-1 text-[11px]">
+                            <button type="button" onclick="toggleSubSupDrawer()" class="text-slate-500 hover:text-cyan-700 font-semibold flex items-center gap-1 cursor-pointer">
+                                <i class="fas fa-table-cells text-slate-400"></i>
+                                <span>Symbol Palette</span>
+                                <i class="fas fa-chevron-down text-[10px]" id="subSupChevron"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Expandable Symbol Palette (Subscripts 0-9, Superscripts 0-9, charges +, -) -->
+                    <div id="subSupPaletteDrawer" class="hidden bg-slate-100/90 border-x border-slate-200 px-3 py-2 text-xs flex flex-wrap items-center gap-1.5 border-b border-dashed border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Subscripts:</span>
+                        <div class="flex items-center gap-1 flex-wrap">
+                            <button type="button" onclick="insertPromptText('₀')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₀</button>
+                            <button type="button" onclick="insertPromptText('₁')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₁</button>
+                            <button type="button" onclick="insertPromptText('₂')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₂</button>
+                            <button type="button" onclick="insertPromptText('₃')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₃</button>
+                            <button type="button" onclick="insertPromptText('₄')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₄</button>
+                            <button type="button" onclick="insertPromptText('₅')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₅</button>
+                            <button type="button" onclick="insertPromptText('₆')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₆</button>
+                            <button type="button" onclick="insertPromptText('₇')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₇</button>
+                            <button type="button" onclick="insertPromptText('₈')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₈</button>
+                            <button type="button" onclick="insertPromptText('₉')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">₉</button>
+                        </div>
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider ml-2 mr-1">Superscripts & Charges:</span>
+                        <div class="flex items-center gap-1 flex-wrap">
+                            <button type="button" onclick="insertPromptText('⁰')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">⁰</button>
+                            <button type="button" onclick="insertPromptText('¹')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">¹</button>
+                            <button type="button" onclick="insertPromptText('²')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">²</button>
+                            <button type="button" onclick="insertPromptText('³')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">³</button>
+                            <button type="button" onclick="insertPromptText('⁴')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">⁴</button>
+                            <button type="button" onclick="insertPromptText('⁺')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">⁺</button>
+                            <button type="button" onclick="insertPromptText('⁻')" class="w-6 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">⁻</button>
+                            <button type="button" onclick="insertPromptText('²⁺')" class="px-1.5 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">²⁺</button>
+                            <button type="button" onclick="insertPromptText('³⁺')" class="px-1.5 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">³⁺</button>
+                            <button type="button" onclick="insertPromptText('²⁻')" class="px-1.5 h-6 rounded bg-white hover:bg-cyan-50 hover:text-cyan-700 font-bold text-slate-700 border border-slate-200 flex items-center justify-center transition">²⁻</button>
+                        </div>
+                    </div>
+
+                    <!-- Prompt Textarea -->
                     <textarea id="formPrompt" name="prompt" rows="3"
-                        class="w-full p-3.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100 outline-none transition"
-                        placeholder="e.g. Good day! I need 100 mL of Sodium Chloride (NaCl) solution. Please measure it accurately."
+                        class="w-full p-3.5 rounded-b-xl border border-slate-200 text-sm text-slate-800 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100 outline-none transition font-sans"
+                        placeholder="e.g. Good day! I need 120 cubic centimeters (120 cm³) of hydrochloric acid (HCl) solution..."
+                        oninput="updatePromptLivePreview()"
                         required></textarea>
+
+                    <!-- Live In-Game Narrative Preview (Phase 3) -->
+                    <div class="mt-2 p-3 bg-slate-900 rounded-xl text-white text-xs flex items-start gap-2.5">
+                        <span class="px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 font-mono text-[10px] font-black uppercase tracking-wider shrink-0 mt-0.5">
+                            <i class="fas fa-eye mr-1"></i> Live Render
+                        </span>
+                        <div id="promptLivePreview" class="text-slate-200 leading-relaxed break-words font-sans flex-1">
+                            <span class="text-slate-400 italic">(Start typing narrative prompt above to see live formula rendering...)</span>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 3. Visual Step Builder Container -->
@@ -1844,6 +2089,207 @@
             const QUESTIONS_DATA = JSON.parse(document.getElementById('qbank-sync-data').textContent || '[]');
             const UPLOADED_MATERIALS = _qbankConfig.materials || [];
 
+            // ── Chemistry & Formula Rendering Engine (Phase 1) ──
+            function renderChemistryInContainer(rootEl) {
+                const target = rootEl || document.body;
+                if (!target) return;
+                if (typeof renderMathInElement === 'function') {
+                    try {
+                        renderMathInElement(target, {
+                            delimiters: [
+                                { left: '$$', right: '$$', display: true },
+                                { left: '$', right: '$', display: false },
+                                { left: '\\(', right: '\\)', display: false },
+                                { left: '\\[', right: '\\]', display: true }
+                            ],
+                            throwOnError: false,
+                            errorColor: '#f43f5e',
+                            ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
+                        });
+                    } catch (err) {
+                        console.warn('[KaTeX Render Error]', err);
+                    }
+                } else {
+                    // Retry once KaTeX finishes loading if deferred
+                    setTimeout(() => {
+                        if (typeof renderMathInElement === 'function') {
+                            try {
+                                renderMathInElement(target, {
+                                    delimiters: [
+                                        { left: '$$', right: '$$', display: true },
+                                        { left: '$', right: '$', display: false },
+                                        { left: '\\(', right: '\\)', display: false },
+                                        { left: '\\[', right: '\\]', display: true }
+                                    ],
+                                    throwOnError: false,
+                                    errorColor: '#f43f5e',
+                                    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
+                                });
+                            } catch (e) {}
+                        }
+                    }, 300);
+                }
+            }
+
+            // Quick Formatter for scientific units, exponents, and reaction arrows
+            function formatChemistryText(rawText) {
+                if (!rawText && rawText !== 0) return '';
+                let text = String(rawText);
+
+                // Auto-convert common unit exponents like cm^3, m^3, mm^2, s^-1 if not already inside math delimiters
+                const parts = text.split(/(\$[^$]+\$)/g);
+                for (let i = 0; i < parts.length; i += 2) {
+                    if (parts[i]) {
+                        parts[i] = parts[i].replace(/\b([a-zA-Z]+)\^([0-9+\-]+)\b/g, (match, base, exp) => {
+                            const supMap = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻' };
+                            const supStr = exp.split('').map(c => supMap[c] || c).join('');
+                            return base + supStr;
+                        });
+                        parts[i] = parts[i].replace(/\s->\s/g, ' → ').replace(/\s<=>\s/g, ' ⇌ ');
+                    }
+                }
+                return parts.join('');
+            }
+
+            // ── Batch Formula Formatter for Cards & Tables (Phase 4) ──
+            function formatAllChemistryPrompts(root) {
+                const container = root || document;
+                const items = container.querySelectorAll('.chem-formula-prompt');
+                items.forEach(el => {
+                    if (!el.dataset.chemRendered) {
+                        const raw = el.textContent || '';
+                        el.textContent = formatChemistryText(raw);
+                        el.dataset.chemRendered = 'true';
+                    }
+                });
+                renderChemistryInContainer(container);
+            }
+
+            // ── Toolbar UI Toggles & Quick Units (Phase 2) ──
+            function toggleSubSupDrawer() {
+                const drawer = document.getElementById('subSupPaletteDrawer');
+                const chevron = document.getElementById('subSupChevron');
+                if (!drawer) return;
+                const isHidden = drawer.classList.contains('hidden');
+                if (isHidden) {
+                    drawer.classList.remove('hidden');
+                    if (chevron) {
+                        chevron.classList.remove('fa-chevron-down');
+                        chevron.classList.add('fa-chevron-up');
+                    }
+                } else {
+                    drawer.classList.add('hidden');
+                    if (chevron) {
+                        chevron.classList.remove('fa-chevron-up');
+                        chevron.classList.add('fa-chevron-down');
+                    }
+                }
+            }
+
+            function setDialQuickUnit(stepIdx, unitVal) {
+                if (currentSteps[stepIdx]) {
+                    currentSteps[stepIdx].unit = unitVal;
+                    const inputEl = document.getElementById(`dialUnitInput_${stepIdx}`);
+                    if (inputEl) inputEl.value = unitVal;
+                    recompileSummary();
+                }
+            }
+
+            // ── Input Interaction & Insertion Logic (Phase 3) ──
+            function insertPromptText(insertStr) {
+                const textarea = document.getElementById('formPrompt');
+                if (!textarea) return;
+
+                const start = textarea.selectionStart || 0;
+                const end = textarea.selectionEnd || 0;
+                const val = textarea.value;
+
+                textarea.value = val.substring(0, start) + insertStr + val.substring(end);
+
+                const newPos = start + insertStr.length;
+                textarea.focus();
+                textarea.setSelectionRange(newPos, newPos);
+
+                updatePromptLivePreview();
+            }
+
+            function formatPromptSelection(formatType) {
+                const textarea = document.getElementById('formPrompt');
+                if (!textarea) return;
+
+                const start = textarea.selectionStart || 0;
+                const end = textarea.selectionEnd || 0;
+                const val = textarea.value;
+                const sel = val.substring(start, end);
+
+                let replacement = '';
+                let newCursorPos = start;
+
+                if (formatType === 'sub') {
+                    // Mapping numbers, signs, and common chars to Unicode subscripts
+                    const subMap = {
+                        '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉',
+                        '+':'₊','-':'₋','=':'₌','(':'₍',')':'₎',
+                        'a':'ₐ','e':'ₑ','h':'ₕ','i':'ᵢ','j':'ⱼ','k':'ₖ','l':'ₗ','m':'ₘ',
+                        'n':'ₙ','o':'ₒ','p':'ₚ','r':'ᵣ','s':'ₛ','t':'ₜ','u':'ᵤ','v':'ᵥ','x':'ₓ'
+                    };
+                    if (sel.length > 0) {
+                        replacement = sel.split('').map(c => subMap[c] || c).join('');
+                    } else {
+                        replacement = '₂';
+                    }
+                    newCursorPos = start + replacement.length;
+                } else if (formatType === 'sup') {
+                    // Mapping numbers, signs, and common chars to Unicode superscripts
+                    const supMap = {
+                        '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹',
+                        '+':'⁺','-':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ'
+                    };
+                    if (sel.length > 0) {
+                        replacement = sel.split('').map(c => supMap[c] || c).join('');
+                    } else {
+                        replacement = '³';
+                    }
+                    newCursorPos = start + replacement.length;
+                } else if (formatType === 'math') {
+                    // Wrap with $...$ delimiters for KaTeX chemical/math formulas
+                    if (sel.length > 0) {
+                        if (sel.startsWith('$') && sel.endsWith('$') && sel.length >= 2) {
+                            replacement = sel.slice(1, -1);
+                            newCursorPos = start + replacement.length;
+                        } else {
+                            replacement = `$${sel}$`;
+                            newCursorPos = start + replacement.length;
+                        }
+                    } else {
+                        replacement = '$$';
+                        newCursorPos = start + 1;
+                    }
+                }
+
+                textarea.value = val.substring(0, start) + replacement + val.substring(end);
+                textarea.focus();
+                textarea.setSelectionRange(newCursorPos, newCursorPos);
+
+                updatePromptLivePreview();
+            }
+
+            function updatePromptLivePreview() {
+                const textarea = document.getElementById('formPrompt');
+                const previewEl = document.getElementById('promptLivePreview');
+                if (!textarea || !previewEl) return;
+
+                const raw = (textarea.value || '').trim();
+                if (!raw) {
+                    previewEl.innerHTML = '<span class="text-slate-400 italic">(Start typing narrative prompt above to see live formula rendering...)</span>';
+                    return;
+                }
+
+                const formatted = formatChemistryText(raw);
+                previewEl.textContent = formatted;
+                renderChemistryInContainer(previewEl);
+            }
+
             // Standard 118 Periodic Table Elements for symbol validation
             const PERIODIC_ELEMENTS = new Set([
                 "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar",
@@ -1994,7 +2440,10 @@
                     }
                 });
 
-                if (tab === 'telemetry') loadClassTelemetry();
+                if (tab === 'telemetry') {
+                    loadClassTelemetry();
+                }
+                setTimeout(() => formatAllChemistryPrompts(), 40);
             }
 
             function switchSubQueue(sub) {
@@ -2009,6 +2458,7 @@
                         q.classList.add('hidden');
                     }
                 });
+                setTimeout(() => formatAllChemistryPrompts(), 40);
             }
 
             // ── Live Filter in Repository ──
@@ -2033,6 +2483,7 @@
 
                     card.style.display = (matchQuery && matchLevel && matchDiff && matchStat) ? 'flex' : 'none';
                 });
+                setTimeout(() => formatAllChemistryPrompts(), 40);
             }
 
             // ── Visual Step Builder Functions ──
@@ -2049,6 +2500,7 @@
                 const lvl = parseInt(document.getElementById('formLevel').value, 10);
                 const preset = STATION_BLUEPRINTS[lvl] || STATION_BLUEPRINTS[1];
                 document.getElementById('formPrompt').value = preset.prompt;
+                updatePromptLivePreview();
                 currentSteps = JSON.parse(JSON.stringify(preset.steps));
                 renderStepCards();
                 recompileSummary();
@@ -2290,7 +2742,14 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Unit</label>
-                            <input type="text" value="${step.unit || ' mL'}" oninput="updateStepProp(${idx}, 'unit', this.value)" class="search-input w-full text-xs font-mono">
+                            <input type="text" id="dialUnitInput_${idx}" value="${step.unit || ' mL'}" oninput="updateStepProp(${idx}, 'unit', this.value)" class="search-input w-full text-xs font-mono">
+                            <div class="flex items-center gap-1 mt-1 flex-wrap">
+                                <button type="button" onclick="setDialQuickUnit(${idx}, ' mL')" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">mL</button>
+                                <button type="button" onclick="setDialQuickUnit(${idx}, ' cm³')" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">cm³</button>
+                                <button type="button" onclick="setDialQuickUnit(${idx}, ' L')" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">L</button>
+                                <button type="button" onclick="setDialQuickUnit(${idx}, ' g')" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">g</button>
+                                <button type="button" onclick="setDialQuickUnit(${idx}, ' °C')" class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">°C</button>
+                            </div>
                         </div>
                     </div>
 
@@ -2378,8 +2837,10 @@
                     const symbol = e.target.value.trim();
                     if (!symbol) return;
 
-                    // Normalize capitalized symbol
-                    const norm = symbol.charAt(0).toUpperCase() + symbol.slice(1).toLowerCase();
+                    // Normalize capitalized symbol & auto-convert trailing digits to chemical subscripts (e.g. H2 -> H₂)
+                    const subMap = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
+                    let norm = symbol.charAt(0).toUpperCase() + symbol.slice(1);
+                    norm = norm.replace(/([0-9])/g, d => subMap[d] || d);
                     if (!Array.isArray(currentSteps[stepIdx].answer)) {
                         currentSteps[stepIdx].answer = [];
                     }
@@ -2523,6 +2984,7 @@
                 document.getElementById('formQid').value = q.question_id;
                 document.getElementById('formLevel').value = q.level_number || 1;
                 document.getElementById('formPrompt').value = q.prompt || '';
+                updatePromptLivePreview();
                 document.getElementById('formDifficulty').value = q.difficulty || 'Average';
                 document.getElementById('formPoints').value = q.points || 1;
                 document.getElementById('formTimeLimit').value = q.time_limit_s || 90;
@@ -2590,7 +3052,10 @@
                 if (stationEl) stationEl.textContent = `Level ${levelNum}: ${machineInfo.name} (${machineInfo.topic})`;
 
                 const promptEl = document.getElementById('authorConfirmPrompt');
-                if (promptEl) promptEl.textContent = prompt;
+                if (promptEl) {
+                    promptEl.textContent = formatChemistryText(prompt);
+                    renderChemistryInContainer(promptEl);
+                }
 
                 const stepsEl = document.getElementById('authorConfirmSteps');
                 if (stepsEl) stepsEl.textContent = `${currentSteps.length} interactive step${currentSteps.length === 1 ? '' : 's'}`;
@@ -2938,7 +3403,7 @@
                         <span class="text-[10px] text-slate-400 font-semibold">Level ${q.level_number}: ${escapeHtml(q.machine_name || '')}</span>
                     </td>
                     <td class="py-3 text-xs text-slate-700 max-w-sm">
-                        <p class="font-semibold line-clamp-2 text-slate-800">${escapeHtml(q.question_prompt || '')}</p>
+                        <p class="font-semibold line-clamp-2 text-slate-800 chem-formula-prompt">${escapeHtml(q.question_prompt || '')}</p>
                         <p class="text-[10px] text-slate-400 font-mono mt-0.5">Answer: <span class="text-slate-600 font-bold">${escapeHtml(q.correct_answer || '')}</span></p>
                     </td>
                     <td class="py-3 text-center">
@@ -2955,6 +3420,7 @@
                 </tr>
             `;
                 }).join('');
+                formatAllChemistryPrompts(tbody);
             }
 
             function prevStrugglingPage() {
@@ -3011,7 +3477,7 @@
                         <span class="text-[10px] text-slate-400 font-semibold">Level ${q.level_number}: ${escapeHtml(q.machine_name || '')}</span>
                     </td>
                     <td class="py-3 text-xs text-slate-700 max-w-sm">
-                        <p class="font-semibold line-clamp-2">${escapeHtml(q.question_prompt || '')}</p>
+                        <p class="font-semibold line-clamp-2 text-slate-800 chem-formula-prompt">${escapeHtml(q.question_prompt || '')}</p>
                         <p class="text-[10px] text-slate-400 font-mono mt-0.5">Answer: <span class="text-slate-600 font-bold">${escapeHtml(q.correct_answer || '')}</span></p>
                     </td>
                     <td class="py-3 text-center">
@@ -3028,6 +3494,7 @@
                 </tr>
             `;
                 }).join('');
+                formatAllChemistryPrompts(tbody);
             }
 
             function prevMasteredPage() {
@@ -3309,7 +3776,7 @@
                         <span class="font-mono text-cyan-700 block">${escapeHtml(a.question_code || 'Q')}</span>
                         <span class="text-[10px] text-slate-400 font-semibold">Lvl ${a.level_number || 1}</span>
                     </td>
-                    <td class="py-2.5 text-slate-700 max-w-xs truncate" title="${escapeHtml(a.question_prompt || '')}">
+                    <td class="py-2.5 text-slate-700 max-w-xs truncate chem-formula-prompt" title="${escapeHtml(a.question_prompt || '')}">
                         ${escapeHtml(a.question_prompt || '—')}
                     </td>
                     <td class="py-2.5 font-mono text-[11px] font-bold ${isCorrect ? 'text-emerald-700' : 'text-rose-700'} max-w-[140px] truncate" title="${escapeHtml(a.player_answer || '')}">
@@ -3326,6 +3793,7 @@
                 </tr>
             `;
                 }).join('');
+                formatAllChemistryPrompts(tbody);
             }
 
             function escapeHtml(str) {
@@ -3340,6 +3808,8 @@
 
             // Auto-open Author Chemistry Challenge modal or deep-linked tab/subqueue from notifications
             window.addEventListener('DOMContentLoaded', function () {
+                // Initialize chemistry and formula rendering across all cards and views
+                formatAllChemistryPrompts(document.body);
                 const urlParams = new URLSearchParams(window.location.search);
                 if (urlParams.get('openAuthor') === 'true' || urlParams.get('author') === 'true') {
                     if (typeof openAuthorModal === 'function') {
