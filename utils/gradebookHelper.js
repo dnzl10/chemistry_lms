@@ -396,7 +396,7 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             SELECT student_id, progress_percent
             FROM student_progress
             WHERE subject_id = ? AND (? IS NULL OR sy_id = ?) AND student_id IN (?)
-        `, [curSubjectId, curSyId, studentIds]);
+        `, [curSubjectId, curSyId, curSyId, studentIds]);
 
         const progMap = new Map();
         for (const pr of progRows) {
