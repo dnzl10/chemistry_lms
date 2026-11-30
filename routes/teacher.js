@@ -12048,22 +12048,44 @@ async function computeClassTopicRemediation(dbConn, classId, teacherId, subjectI
 
     const topicIds = topicRows.map(t => t.topic_id);
 
-    // 3. Fetch Coursework Tasks (Current SY)
-    const [tasks] = await dbConn.query(`
+    // 3. Fetch Coursework Tasks (Current SY, scoped to active class or teacher's classes)
+    let taskQuery = `
         SELECT a.assessment_id, a.assessment_name, a.assessment_type, a.topic_id,
                COALESCE(a.total_items, 10) AS total_items, a.is_unlocked
         FROM assessments a
         WHERE a.topic_id IN (?) AND a.sy_id = ?
-        ORDER BY a.topic_id ASC, a.assessment_id ASC
-    `, [topicIds, activeSyId]);
+    `;
+    const taskParams = [topicIds, activeSyId];
 
-    // 4. Fetch Discussion Forums under these topics (Current SY)
-    const [forums] = await dbConn.query(`
+    if (effectiveClassId && effectiveClassId !== 'all') {
+        taskQuery += ` AND (a.class_id = ? OR (a.class_id IS NULL AND (a.target_audience IS NULL OR a.target_audience = 'everyone' OR a.target_audience = '')))`;
+        taskParams.push(effectiveClassId);
+    } else {
+        taskQuery += ` AND (a.class_id IN (SELECT c.class_id FROM classes c WHERE c.teacher_id = ? AND c.sy_id = ? ${targetSubjectId ? 'AND c.subject_id = ?' : ''}) OR (a.class_id IS NULL AND (a.target_audience IS NULL OR a.target_audience = 'everyone' OR a.target_audience = '')))`;
+        taskParams.push(teacherId, activeSyId);
+        if (targetSubjectId) taskParams.push(targetSubjectId);
+    }
+    taskQuery += ` ORDER BY a.topic_id ASC, a.assessment_id ASC`;
+    const [tasks] = await dbConn.query(taskQuery, taskParams);
+
+    // 4. Fetch Discussion Forums under these topics (Current SY, scoped to active class or teacher's classes)
+    let forumQuery = `
         SELECT ft.forum_id, ft.topic_id, ft.title, COALESCE(ft.base_exp, 100) AS base_exp
         FROM forum_topics ft
         WHERE ft.topic_id IN (?) AND ft.sy_id = ?
-        ORDER BY ft.topic_id ASC, ft.forum_id ASC
-    `, [topicIds, activeSyId]);
+    `;
+    const forumParams = [topicIds, activeSyId];
+
+    if (effectiveClassId && effectiveClassId !== 'all') {
+        forumQuery += ` AND (ft.class_id = ? OR ft.class_id IS NULL)`;
+        forumParams.push(effectiveClassId);
+    } else {
+        forumQuery += ` AND (ft.class_id IN (SELECT c.class_id FROM classes c WHERE c.teacher_id = ? AND c.sy_id = ? ${targetSubjectId ? 'AND c.subject_id = ?' : ''}) OR ft.class_id IS NULL)`;
+        forumParams.push(teacherId, activeSyId);
+        if (targetSubjectId) forumParams.push(targetSubjectId);
+    }
+    forumQuery += ` ORDER BY ft.topic_id ASC, ft.forum_id ASC`;
+    const [forums] = await dbConn.query(forumQuery, forumParams);
 
     // 5. Fetch Student Scores for Enrolled Students (Current SY)
     let lmsScores = [];
@@ -12230,13 +12252,16 @@ async function computeClassTopicRemediation(dbConn, classId, teacherId, subjectI
             if (asgnPct !== null) activePillars.push(asgnPct);
             if (forumPct !== null) activePillars.push(forumPct);
 
+            // Academic coursework guard: Academic mastery can only be evaluated if assessments or assignments exist
+            const hasGradedWork = totalAsmtItems > 0 || totalAsgnItems > 0;
+
             let studentTopicStanding = null;
-            if (activePillars.length > 0) {
+            if (hasGradedWork && activePillars.length > 0) {
                 studentTopicStanding = Math.round(activePillars.reduce((sum, p) => sum + p, 0) / activePillars.length);
             }
 
             // At risk condition: overall topic score falls below 75%
-            const isAtRisk = studentTopicStanding !== null ? (studentTopicStanding < 75) : false;
+            const isAtRisk = hasGradedWork && studentTopicStanding !== null ? (studentTopicStanding < 75) : false;
 
             return {
                 student_id: sid,
