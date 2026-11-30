@@ -3293,6 +3293,179 @@ router.post('/am/grading-lock/override', requireAdmin, async (req, res) => {
         return res.status(500).json({ success: false, message: 'Server error: ' + err.message });
     }
 });
+
+// ─── GET /admin/academic/gradebook-policy/:syId ──────────────────────────────
+// Returns the official institutional gradebook weighting policy for a school year.
+router.get('/academic/gradebook-policy/:syId', requireAdmin, async (req, res) => {
+    try {
+        const syParam = req.params.syId;
+        const targetSyId = syParam === 'active' || syParam === 'current' ? null : parseInt(syParam, 10);
+        const policy = await gradebookHelper.resolveActiveGradingWeights(db, targetSyId);
+
+        return res.json({
+            success: true,
+            sy_id: policy.syId,
+            sy_range: policy.syRange,
+            weights: policy
+        });
+    } catch (err) {
+        console.error('[GET /admin/academic/gradebook-policy/:syId Error]', err);
+        return res.status(500).json({ success: false, message: 'Failed to retrieve gradebook policy: ' + err.message });
+    }
+});
+
+// ─── PUT & POST /admin/academic/gradebook-policy/:syId ─────────────────────────
+// Updates the official institutional gradebook weighting policy for a school year.
+// Strictly validates the DepEd 100% Closure Rule:
+//   Pillar 1 (LMS Coursework): Asmt + Asgn + Forum + Sim + Syllabus = 100%
+//   Pillar 2 (Composite Grade): LMS + Attendance = 100%
+//   Pillar 3 (Semestral Split): Q1 + Q2 = 100% (and Q3 + Q4 = 100%)
+//   Passing Mastery Threshold: 50% <= threshold <= 100% (default 75%)
+const updateGradebookPolicyHandler = async (req, res) => {
+    try {
+        const syParam = req.params.syId || req.params.id;
+        let targetSyId = syParam === 'active' || syParam === 'current' ? null : parseInt(syParam, 10);
+
+        let targetSy = null;
+        if (targetSyId && !isNaN(targetSyId)) {
+            const [[found]] = await db.query('SELECT sy_id, sy_range, is_active FROM school_years WHERE sy_id = ?', [targetSyId]);
+            targetSy = found;
+        } else {
+            const [[active]] = await db.query("SELECT sy_id, sy_range, is_active FROM school_years WHERE is_active = 1 OR status = 'Current' ORDER BY is_active DESC LIMIT 1");
+            targetSy = active;
+            if (targetSy) targetSyId = targetSy.sy_id;
+        }
+
+        if (!targetSy) {
+            return res.status(404).json({ success: false, message: 'Target school year not found.' });
+        }
+
+        const parseW = (val, def) => {
+            const n = parseFloat(val);
+            return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
+        };
+
+        const w_asmt = parseW(req.body.weight_asmt, 30.00);
+        const w_asgn = parseW(req.body.weight_asgn, 30.00);
+        const w_forum = parseW(req.body.weight_forum, 10.00);
+        const w_sim = parseW(req.body.weight_sim, 20.00);
+        const w_syllabus = parseW(req.body.weight_syllabus, 10.00);
+
+        const w_lms = parseW(req.body.weight_lms, 80.00);
+        const w_att = parseW(req.body.weight_att, 20.00);
+
+        const w_q1 = parseW(req.body.weight_q1, 50.00);
+        const w_q2 = parseW(req.body.weight_q2, 50.00);
+        const w_q3 = parseW(req.body.weight_q3, 50.00);
+        const w_q4 = parseW(req.body.weight_q4, 50.00);
+
+        const passing_threshold = parseW(req.body.passing_threshold, 75.00);
+
+        // Validation 1: LMS Coursework 100% Closure
+        const lmsSum = Math.round((w_asmt + w_asgn + w_forum + w_sim + w_syllabus) * 100) / 100;
+        if (Math.abs(lmsSum - 100.00) > 0.05) {
+            return res.status(400).json({
+                success: false,
+                message: `LMS Coursework breakdown components must sum to exactly 100.0%. Current sum: ${lmsSum}% (${w_asmt}% + ${w_asgn}% + ${w_forum}% + ${w_sim}% + ${w_syllabus}%).`
+            });
+        }
+
+        // Validation 2: Composite Final Grade 100% Closure
+        const compSum = Math.round((w_lms + w_att) * 100) / 100;
+        if (Math.abs(compSum - 100.00) > 0.05) {
+            return res.status(400).json({
+                success: false,
+                message: `Composite final grade weights must sum to exactly 100.0%. Current sum: ${compSum}% (LMS: ${w_lms}% + Attendance: ${w_att}%).`
+            });
+        }
+
+        // Validation 3: Semester 1 Q1+Q2 Closure
+        const sem1Sum = Math.round((w_q1 + w_q2) * 100) / 100;
+        if (Math.abs(sem1Sum - 100.00) > 0.05) {
+            return res.status(400).json({
+                success: false,
+                message: `Semester 1 quarterly weights must sum to exactly 100.0%. Current sum: ${sem1Sum}% (Q1: ${w_q1}% + Q2: ${w_q2}%).`
+            });
+        }
+
+        // Validation 4: Semester 2 Q3+Q4 Closure
+        const sem2Sum = Math.round((w_q3 + w_q4) * 100) / 100;
+        if (Math.abs(sem2Sum - 100.00) > 0.05) {
+            return res.status(400).json({
+                success: false,
+                message: `Semester 2 quarterly weights must sum to exactly 100.0%. Current sum: ${sem2Sum}% (Q3: ${w_q3}% + Q4: ${w_q4}%).`
+            });
+        }
+
+        // Validation 5: Passing Threshold Range
+        if (passing_threshold < 50.00 || passing_threshold > 100.00) {
+            return res.status(400).json({
+                success: false,
+                message: `Minimum passing threshold must be between 50.0% and 100.0%. Provided: ${passing_threshold}%.`
+            });
+        }
+
+        // Execute Update
+        await db.query(`
+            UPDATE school_years
+            SET
+                weight_asmt = ?,
+                weight_asgn = ?,
+                weight_forum = ?,
+                weight_sim = ?,
+                weight_syllabus = ?,
+                weight_lms = ?,
+                weight_att = ?,
+                weight_q1 = ?,
+                weight_q2 = ?,
+                weight_q3 = ?,
+                weight_q4 = ?,
+                passing_threshold = ?
+            WHERE sy_id = ?
+        `, [
+            w_asmt, w_asgn, w_forum, w_sim, w_syllabus,
+            w_lms, w_att,
+            w_q1, w_q2, w_q3, w_q4,
+            passing_threshold,
+            targetSyId
+        ]);
+
+        await logActivity(
+            req.user.user_id,
+            'Admin',
+            'UPDATE_GRADEBOOK_POLICY',
+            `Updated official institutional gradebook weighting policy for SY ${targetSy.sy_range} (ID: ${targetSyId}): LMS ${w_lms}% (Asmt ${w_asmt}%, Asgn ${w_asgn}%, Frm ${w_forum}%, Sim ${w_sim}%, Syl ${w_syllabus}%) + Att ${w_att}% | Pass Threshold ${passing_threshold}%`
+        );
+
+        return res.json({
+            success: true,
+            message: `Institutional Gradebook Policy for School Year ${targetSy.sy_range} successfully updated.`,
+            weights: {
+                sy_id: targetSyId,
+                sy_range: targetSy.sy_range,
+                weight_asmt: w_asmt,
+                weight_asgn: w_asgn,
+                weight_forum: w_forum,
+                weight_sim: w_sim,
+                weight_syllabus: w_syllabus,
+                weight_lms: w_lms,
+                weight_att: w_att,
+                weight_q1: w_q1,
+                weight_q2: w_q2,
+                weight_q3: w_q3,
+                weight_q4: w_q4,
+                passing_threshold: passing_threshold
+            }
+        });
+    } catch (err) {
+        console.error('[PUT /admin/academic/gradebook-policy Error]', err);
+        return res.status(500).json({ success: false, message: 'Server error updating gradebook policy: ' + err.message });
+    }
+};
+
+router.put('/academic/gradebook-policy/:syId', requireAdmin, updateGradebookPolicyHandler);
+router.post('/academic/gradebook-policy/:syId', requireAdmin, updateGradebookPolicyHandler);
+router.post('/am/school-years/:id/gradebook-policy', requireAdmin, updateGradebookPolicyHandler);
 router.post(['/lifecycle/archive-outgoing', '/lifecycle/archive-graduating'], requireAdmin, async (req, res) => {
     try {
         const result = await academicHelper.archiveOutgoingCohort(db, {

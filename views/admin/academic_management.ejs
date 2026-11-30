@@ -265,6 +265,22 @@
                                 <span class="text-emerald-700 font-bold" title="Prerequisite Enforced for Chem 2"><i class="fas fa-shield-alt mr-1"></i>Chem 1 &ge; <%= activeSY.passing_threshold %>% Req</span>
                                 <% } %>
                             </div>
+
+                            <!-- Institutional Gradebook Policy Trigger -->
+                            <div class="mt-3 pt-2.5 border-t border-emerald-200/60 flex items-center justify-between gap-2">
+                                <div class="text-[11px] text-slate-600 leading-tight">
+                                    <span class="font-bold text-slate-700 flex items-center gap-1">
+                                        <i class="fas fa-balance-scale text-indigo-500"></i> DepEd Grading Policy:
+                                    </span>
+                                    <span class="text-[10px] text-slate-500 font-mono block mt-0.5">
+                                        LMS <%= Number(activeSY.weight_lms || 80) %>% (30/30/10/20/10) + Att <%= Number(activeSY.weight_att || 20) %>%
+                                    </span>
+                                </div>
+                                <button type="button" onclick="openConfigureGradebookPolicy(<%= activeSY.sy_id %>, '<%= activeSY.sy_range %>')"
+                                    class="shrink-0 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg transition shadow-sm flex items-center gap-1.5">
+                                    <i class="fas fa-sliders-h"></i> Configure Policy
+                                </button>
+                            </div>
                         </div>
                         <% } else { %>
                         <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-3 text-center">
@@ -277,7 +293,7 @@
                             <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50">
                                 <div class="flex items-center gap-2">
                                     <% if (sy.status === 'Current' || sy.is_active) { %>
-                                    <span class="badge badge-active flex items-center gap-1.5"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>Current</span>
+                                     <span class="badge badge-active flex items-center gap-1.5"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>Current</span>
                                     <% } else if (sy.status === 'Draft') { %>
                                     <span class="badge" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;">Draft</span>
                                     <% } else { %>
@@ -293,6 +309,10 @@
                                         <i class="fas fa-toggle-off"></i>
                                     </button>
                                     <% } %>
+                                    <button class="btn-icon text-indigo-600 hover:bg-indigo-50" title="Configure Institutional Gradebook Policy"
+                                        onclick="openConfigureGradebookPolicy(<%= sy.sy_id %>, '<%= sy.sy_range %>')">
+                                        <i class="fas fa-sliders-h"></i>
+                                    </button>
                                     <button class="btn-icon btn-edit" title="Edit SY"
                                         onclick="openEditSY(<%= JSON.stringify(sy) %>)">
                                         <i class="fas fa-pen"></i>
@@ -1306,6 +1326,247 @@
     </div>
 </div>
 
+<!-- INSTITUTIONAL GRADEBOOK WEIGHTING POLICY MODAL (DEPED COMPLIANCE) -->
+<div id="modalGradebookPolicy" class="modal-overlay">
+    <div class="modal-box max-w-4xl w-full p-0 flex flex-col max-h-[92vh] overflow-hidden rounded-3xl shadow-2xl">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 text-white shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-cyan-400 text-lg shadow-inner">
+                    <i class="fas fa-balance-scale"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-white text-lg leading-tight" id="policyModalTitle">Institutional Gradebook Policy</h3>
+                    <p class="text-xs text-indigo-200" id="policyModalSubtitle">DepEd Order No. 8, s. 2015 Institutional Weighting Standard</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeModal('modalGradebookPolicy')" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-500/80 text-white/80 hover:text-white transition flex items-center justify-center">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <form id="gradebookPolicyForm" onsubmit="submitGradebookPolicy(event)" class="flex flex-col flex-1 overflow-hidden">
+            <input type="hidden" id="policySYId" name="sy_id" value="">
+
+            <div class="p-6 overflow-y-auto space-y-5 text-slate-800 text-xs">
+                <!-- Administrative Compliance Alert Banner -->
+                <div class="rounded-2xl p-4 bg-indigo-50/70 border border-indigo-200/70 flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm shrink-0 mt-0.5">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <div class="text-xs text-slate-700 leading-relaxed">
+                        <span class="font-black text-indigo-950 block text-sm">Centralized Single Source of Truth (SSOT)</span>
+                        Weights configured here apply institution-wide to all sections, classes, and teachers for this School Year. Teachers cannot alter these percentages in their Gradebook exports, guaranteeing 100% fair and standardized prerequisites for <strong>General Chemistry 2</strong>.
+                    </div>
+                </div>
+
+                <!-- 1. LMS Coursework Average (LMS Avg) Breakdown -->
+                <div class="border border-slate-200 rounded-2xl p-4.5 bg-slate-50/50">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h4 class="font-black text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                <span>1. LMS Coursework Average (<span class="font-mono text-indigo-600">LMS Avg</span>) Breakdown</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Component contributions toward the student's raw coursework average (Must sum to 100%)</p>
+                        </div>
+                        <span id="lmsBadgeTotal" class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            Total: 100%
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Assessments</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Written Works (30%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightAsmt" name="weight_asmt" min="0" max="100" step="0.5" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Assignments</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Perf. Tasks (30%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightAsgn" name="weight_asgn" min="0" max="100" step="0.5" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Forums Done</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Discussions (10%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightForum" name="weight_forum" min="0" max="100" step="0.5" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Simulations</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Labs & Quizzes (20%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightSim" name="weight_sim" min="0" max="100" step="0.5" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs col-span-2 md:col-span-1">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Syllabus</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Topic Progress (10%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightSyllabus" name="weight_syllabus" min="0" max="100" step="0.5" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Composite Final Grade Computation -->
+                <div class="border border-slate-200 rounded-2xl p-4.5 bg-slate-50/50">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h4 class="font-black text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                <span>2. Composite Final Grade Computation</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Combines the raw LMS Avg result with Roll-Call Attendance (Must sum to 100%)</p>
+                        </div>
+                        <span id="compBadgeTotal" class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            Total: 100%
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">LMS Avg Weight</label>
+                            <span class="text-[10px] text-slate-400 block mb-1.5">Total Coursework Result from Part 1 (DepEd Standard: 80%)</span>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="policyRangeLms" min="0" max="100" step="5" value="80"
+                                    class="w-full accent-indigo-600 cursor-pointer"
+                                    oninput="document.getElementById('policyWeightLms').value = this.value; updateGradebookPolicyLivePreview();">
+                                <div class="flex items-center gap-1 shrink-0 w-20">
+                                    <input type="number" id="policyWeightLms" name="weight_lms" min="0" max="100" step="1" required
+                                        class="w-full text-center font-bold text-indigo-900 text-sm py-1 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                        oninput="document.getElementById('policyRangeLms').value = this.value; updateGradebookPolicyLivePreview();">
+                                    <span class="font-bold text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Attendance Weight</label>
+                            <span class="text-[10px] text-slate-400 block mb-1.5">Student Roll-Call Attendance Percentage (DepEd Standard: 20%)</span>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="policyRangeAtt" min="0" max="100" step="5" value="20"
+                                    class="w-full accent-indigo-600 cursor-pointer"
+                                    oninput="document.getElementById('policyWeightAtt').value = this.value; updateGradebookPolicyLivePreview();">
+                                <div class="flex items-center gap-1 shrink-0 w-20">
+                                    <input type="number" id="policyWeightAtt" name="weight_att" min="0" max="100" step="1" required
+                                        class="w-full text-center font-bold text-indigo-900 text-sm py-1 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                        oninput="document.getElementById('policyRangeAtt').value = this.value; updateGradebookPolicyLivePreview();">
+                                    <span class="font-bold text-slate-400 text-xs">%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Semestral Grade & Chem 2 Prerequisite Weighting -->
+                <div class="border border-slate-200 rounded-2xl p-4.5 bg-slate-50/50">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h4 class="font-black text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                <span>3. Semestral Grade &amp; Chem 2 Prerequisite Gate</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Apportions weight between quarters; Passing threshold unlocks Chem 2</p>
+                        </div>
+                        <span id="semBadgeTotal" class="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            Total: 100%
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Quarter 1 Weight</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Semester 1 Component (50%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightQ1" name="weight_q1" min="0" max="100" step="1" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Quarter 2 Weight</label>
+                            <span class="text-[10px] text-slate-400 block mb-1">Semester 1 Component (50%)</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyWeightQ2" name="weight_q2" min="0" max="100" step="1" required
+                                    class="w-full text-center font-bold text-indigo-900 text-sm py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-slate-400 text-xs">%</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-200 shadow-2xs">
+                            <label class="block text-[11px] font-bold text-indigo-950 mb-0.5 flex items-center gap-1">
+                                <i class="fas fa-lock text-indigo-600"></i> Chem 2 Passing Threshold
+                            </label>
+                            <span class="text-[10px] text-indigo-600 block mb-1">DepEd Min Standard: 75.0%</span>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="policyPassingThreshold" name="passing_threshold" min="50" max="100" step="0.5" required
+                                    class="w-full text-center font-black text-indigo-900 text-sm py-1.5 px-2 bg-white border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                                    oninput="updateGradebookPolicyLivePreview()">
+                                <span class="font-bold text-indigo-700 text-xs">%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Active Grading Formula Live Preview Card -->
+                <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-white shadow-md border border-indigo-500/30">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase tracking-widest text-cyan-400 flex items-center gap-1.5">
+                            <i class="fas fa-terminal"></i> Active Formula Preview &amp; Verification
+                        </span>
+                        <span id="formulaValidationStatus" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                            Valid 100% Policy
+                        </span>
+                    </div>
+                    <div id="policyFormulaText" class="font-mono text-[11px] text-slate-300 leading-relaxed bg-black/40 p-3 rounded-xl border border-white/5 overflow-x-auto">
+                        Loading formula preview...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Buttons -->
+            <div class="flex items-center justify-between px-6 py-4 border-t border-slate-200 bg-slate-50 shrink-0">
+                <button type="button" onclick="resetGradebookPolicyToDepEd()"
+                    class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-white hover:text-indigo-700 transition flex items-center gap-1.5 shadow-2xs">
+                    <i class="fas fa-undo"></i> Reset to DepEd Default
+                </button>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="closeModal('modalGradebookPolicy')" class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                    <button type="submit" id="btnSaveGradebookPolicy"
+                        class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:opacity-90 text-white text-xs font-bold transition shadow-md flex items-center gap-1.5">
+                        <i class="fas fa-save"></i> Save Institutional Policy
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- ADD SUBJECT -->
 <div id="modalAddSubject" class="modal-overlay">
     <div class="modal-box p-0">
@@ -2254,6 +2515,180 @@ async function submitEditSY(e) {
         refreshAdminContent({ message: 'Updating academic management...' });
     } else {
         showToast(data.message || 'Failed to update school year.', 'error');
+    }
+}
+
+// ─── Institutional Gradebook Policy Modal & Live Formula Engine ───────────────
+async function openConfigureGradebookPolicy(syId, syRange) {
+    document.getElementById('policySYId').value = syId;
+    document.getElementById('policyModalTitle').textContent = `Institutional Gradebook Policy: ${syRange || 'School Year'}`;
+    document.getElementById('policyModalSubtitle').textContent = `DepEd Order No. 8, s. 2015 Institutional Standard for SY ${syRange || ''}`;
+
+    try {
+        const res = await fetch(`/admin/academic/gradebook-policy/${syId}`);
+        const result = await res.json();
+        if (result.success && result.weights) {
+            const w = result.weights;
+            document.getElementById('policyWeightAsmt').value = w.asmt ?? 30;
+            document.getElementById('policyWeightAsgn').value = w.asgn ?? 30;
+            document.getElementById('policyWeightForum').value = w.forum ?? 10;
+            document.getElementById('policyWeightSim').value = w.sim ?? 20;
+            document.getElementById('policyWeightSyllabus').value = w.syllabus ?? 10;
+
+            document.getElementById('policyWeightLms').value = w.lms ?? 80;
+            document.getElementById('policyRangeLms').value = w.lms ?? 80;
+            document.getElementById('policyWeightAtt').value = w.att ?? 20;
+            document.getElementById('policyRangeAtt').value = w.att ?? 20;
+
+            document.getElementById('policyWeightQ1').value = w.q1 ?? 50;
+            document.getElementById('policyWeightQ2').value = w.q2 ?? 50;
+            document.getElementById('policyPassingThreshold').value = w.passingThreshold ?? 75;
+
+            updateGradebookPolicyLivePreview();
+            openModal('modalGradebookPolicy');
+        } else {
+            showToast(result.message || 'Failed to load gradebook policy.', 'error');
+        }
+    } catch (err) {
+        console.error('Failed to load gradebook policy:', err);
+        showToast('Error connecting to academic policy service.', 'error');
+    }
+}
+
+function updateGradebookPolicyLivePreview() {
+    const asmt = parseFloat(document.getElementById('policyWeightAsmt').value) || 0;
+    const asgn = parseFloat(document.getElementById('policyWeightAsgn').value) || 0;
+    const forum = parseFloat(document.getElementById('policyWeightForum').value) || 0;
+    const sim = parseFloat(document.getElementById('policyWeightSim').value) || 0;
+    const syl = parseFloat(document.getElementById('policyWeightSyllabus').value) || 0;
+
+    const lms = parseFloat(document.getElementById('policyWeightLms').value) || 0;
+    const att = parseFloat(document.getElementById('policyWeightAtt').value) || 0;
+
+    const q1 = parseFloat(document.getElementById('policyWeightQ1').value) || 0;
+    const q2 = parseFloat(document.getElementById('policyWeightQ2').value) || 0;
+    const threshold = parseFloat(document.getElementById('policyPassingThreshold').value) || 75;
+
+    // Sum calculations
+    const lmsSum = Math.round((asmt + asgn + forum + sim + syl) * 10) / 10;
+    const compSum = Math.round((lms + att) * 10) / 10;
+    const semSum = Math.round((q1 + q2) * 10) / 10;
+
+    // Badges
+    const badgeLms = document.getElementById('lmsBadgeTotal');
+    const badgeComp = document.getElementById('compBadgeTotal');
+    const badgeSem = document.getElementById('semBadgeTotal');
+    const badgeStatus = document.getElementById('formulaValidationStatus');
+    const btnSave = document.getElementById('btnSaveGradebookPolicy');
+
+    let isValid = true;
+
+    if (Math.abs(lmsSum - 100) < 0.01) {
+        badgeLms.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300';
+        badgeLms.textContent = 'Total: 100%';
+    } else {
+        badgeLms.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse';
+        badgeLms.textContent = `Total: ${lmsSum}% (Must be 100%)`;
+        isValid = false;
+    }
+
+    if (Math.abs(compSum - 100) < 0.01) {
+        badgeComp.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300';
+        badgeComp.textContent = 'Total: 100%';
+    } else {
+        badgeComp.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse';
+        badgeComp.textContent = `Total: ${compSum}% (Must be 100%)`;
+        isValid = false;
+    }
+
+    if (Math.abs(semSum - 100) < 0.01) {
+        badgeSem.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300';
+        badgeSem.textContent = 'Total: 100%';
+    } else {
+        badgeSem.className = 'px-2.5 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse';
+        badgeSem.textContent = `Total: ${semSum}% (Must be 100%)`;
+        isValid = false;
+    }
+
+    if (isValid) {
+        badgeStatus.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badgeStatus.textContent = 'Valid 100% Policy';
+        btnSave.disabled = false;
+        btnSave.classList.remove('opacity-50', 'cursor-not-allowed');
+    } else {
+        badgeStatus.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badgeStatus.textContent = 'Invalid Sums (Review Totals)';
+        btnSave.disabled = true;
+        btnSave.classList.add('opacity-50', 'cursor-not-allowed');
+    }
+
+    // Formula Text Display
+    const textEl = document.getElementById('policyFormulaText');
+    textEl.innerHTML = `
+LMS Avg = (${asmt}% × Assessments) + (${asgn}% × Assignments) + (${forum}% × Forums) + (${sim}% × Simulations) + (${syl}% × Syllabus)
+Final Grade = (${lms}% × LMS Avg) + (${att}% × Attendance)
+Semestral Grade = (${q1}% × Quarter 1) + (${q2}% × Quarter 2)
+Chemistry 2 Prerequisite Gate: Passing Mastery Threshold ≥ ${threshold.toFixed(1)}%
+    `.trim();
+}
+
+function resetGradebookPolicyToDepEd() {
+    document.getElementById('policyWeightAsmt').value = 30;
+    document.getElementById('policyWeightAsgn').value = 30;
+    document.getElementById('policyWeightForum').value = 10;
+    document.getElementById('policyWeightSim').value = 20;
+    document.getElementById('policyWeightSyllabus').value = 10;
+
+    document.getElementById('policyWeightLms').value = 80;
+    document.getElementById('policyRangeLms').value = 80;
+    document.getElementById('policyWeightAtt').value = 20;
+    document.getElementById('policyRangeAtt').value = 20;
+
+    document.getElementById('policyWeightQ1').value = 50;
+    document.getElementById('policyWeightQ2').value = 50;
+    document.getElementById('policyPassingThreshold').value = 75;
+
+    updateGradebookPolicyLivePreview();
+    showToast('Reset to DepEd Order No. 8, s. 2015 standard values.', 'info');
+}
+
+async function submitGradebookPolicy(e) {
+    e.preventDefault();
+    const syId = document.getElementById('policySYId').value;
+    if (!syId) return;
+
+    const payload = {
+        weight_asmt: document.getElementById('policyWeightAsmt').value,
+        weight_asgn: document.getElementById('policyWeightAsgn').value,
+        weight_forum: document.getElementById('policyWeightForum').value,
+        weight_sim: document.getElementById('policyWeightSim').value,
+        weight_syllabus: document.getElementById('policyWeightSyllabus').value,
+        weight_lms: document.getElementById('policyWeightLms').value,
+        weight_att: document.getElementById('policyWeightAtt').value,
+        weight_q1: document.getElementById('policyWeightQ1').value,
+        weight_q2: document.getElementById('policyWeightQ2').value,
+        weight_q3: 50,
+        weight_q4: 50,
+        passing_threshold: document.getElementById('policyPassingThreshold').value
+    };
+
+    try {
+        const res = await fetch(`/admin/academic/gradebook-policy/${syId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToast(data.message || 'Institutional gradebook policy updated!', 'success');
+            closeModal('modalGradebookPolicy');
+            refreshAdminContent({ message: 'Updating academic management...' });
+        } else {
+            showToast(data.message || 'Failed to update gradebook policy.', 'error');
+        }
+    } catch (err) {
+        console.error('Submit Gradebook Policy Error:', err);
+        showToast('Server error updating policy: ' + err.message, 'error');
     }
 }
 
