@@ -159,26 +159,38 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
     };
     const round1 = (num) => Math.round((Number(num) + Number.EPSILON) * 10) / 10;
 
-    const activeSY = await academicHelper.getCurrentSchoolYear(dbConn);
-    const activeSyId = activeSY ? activeSY.sy_id : null;
+    const activeSY = await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
+    const activeSyId = activeSY ? Number(activeSY.sy_id) : null;
+    if (!activeSyId && teacherId) {
+        return {
+            isMultiClass,
+            noActiveSY: true,
+            weights,
+            classes: [],
+            consolidatedKpis: {
+                totalEnrolled: 0, passedCount: 0, atRiskCount: 0, incompleteCount: 0,
+                passingRate: 0, atRiskRate: 0, classLmsMean: null, classArcadeMean: null,
+                classFinalMean: null, classAttMean: null
+            }
+        };
+    }
     const passingThreshold = options.passingThreshold || (activeSY ? Number(activeSY.passing_threshold || 75) : 75.0);
 
     // 1. Fetch Target Classes
     let classQuery = `
-        SELECT c.class_id, c.class_name, c.subject_id, c.teacher_id, s.subject_name, s.subject_code, s.semester, sy.sy_range,
+        SELECT c.class_id, c.class_name, c.subject_id, c.teacher_id, c.sy_id, s.subject_name, s.subject_code, s.semester, sy.sy_range,
                CONCAT(u.first_name, ' ', u.last_name) AS teacher_name,
                COALESCE((SELECT GROUP_CONCAT(DISTINCT q.quarter_number ORDER BY q.quarter_number) FROM quarters q WHERE q.subject_id = c.subject_id), '1,2') AS quarters
         FROM classes c
         JOIN subjects s ON c.subject_id = s.subject_id
         JOIN school_years sy ON c.sy_id = sy.sy_id
         LEFT JOIN users u ON u.user_id = c.teacher_id
+        WHERE 1=1
     `;
     const classParams = [];
     if (teacherId) {
-        classQuery += ` WHERE c.teacher_id = ?`;
+        classQuery += ` AND c.teacher_id = ?`;
         classParams.push(teacherId);
-    } else {
-        classQuery += ` WHERE 1=1`;
     }
 
     if (!isMultiClass) {
@@ -216,6 +228,7 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
     for (const cls of classRows) {
         const curClassId = cls.class_id;
         const curSubjectId = cls.subject_id;
+        const curSyId = Number(cls.sy_id || activeSyId);
         const validQuarters = String(cls.quarters || '1,2').split(',').map(Number).filter(n => !isNaN(n));
 
         // Guard against Quarter-vs-Subject mismatch (e.g., Chemistry 1 only covers Q1 & Q2; Chemistry 2 covers Q3 & Q4)
@@ -235,15 +248,15 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             ? `Quarter ${effectiveQuarter}`
             : `All Quarters (${validQuarters.map(q => 'Q' + q).join(' & ')})`;
 
-        // 2. Fetch Active Enrolled Students
+        // 2. Fetch Active Enrolled Students (SY scoped)
         const [enrolledStudents] = await dbConn.query(`
             SELECT DISTINCT cs.student_id, u.user_id, u.first_name, u.middle_name, u.last_name, u.lrn_number,
                    u.sex, u.strand, u.section, u.grade_level, u.current_level, u.total_exp, u.email
             FROM class_students cs
             JOIN users u ON cs.student_id = u.user_id
-            WHERE cs.class_id = ? AND u.role = 'Student'
+            WHERE cs.class_id = ? AND (cs.sy_id IS NULL OR cs.sy_id = ?) AND u.role = 'Student'
             ORDER BY u.last_name ASC, u.first_name ASC
-        `, [curClassId]);
+        `, [curClassId, curSyId]);
 
         const totalEnrolled = enrolledStudents.length;
         const studentIds = enrolledStudents.map(s => s.student_id);
@@ -270,8 +283,9 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             JOIN topics t ON a.topic_id = t.topic_id
             JOIN quarters q ON t.quarter_id = q.quarter_id
             WHERE q.subject_id = ?
+              AND (? IS NULL OR a.sy_id = ?)
         `;
-        const taskParams = [curSubjectId];
+        const taskParams = [curSubjectId, curSyId, curSyId];
         if (effectiveQuarter) {
             taskSql += ` AND q.quarter_number = ?`;
             taskParams.push(effectiveQuarter);
@@ -295,9 +309,9 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             FROM forum_topics ft
             LEFT JOIN topics t ON ft.topic_id = t.topic_id
             LEFT JOIN quarters q ON t.quarter_id = q.quarter_id
-            WHERE ft.subject_id = ?
+            WHERE ft.subject_id = ? AND (? IS NULL OR ft.sy_id = ?)
             ORDER BY quarter_number ASC, ft.topic_id ASC, ft.forum_id ASC
-        `, [curSubjectId]);
+        `, [curSubjectId, curSyId, curSyId]);
         const forums = effectiveQuarter
             ? rawForums.filter(f => Number(f.quarter_number) === effectiveQuarter)
             : rawForums;
@@ -320,8 +334,8 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
                 SELECT esg.student_id, esg.assessment_id, esg.correct_answers AS score_obtained,
                        esg.points_possible AS total_possible_score, esg.points_earned AS exp_gained, esg.grade_percent
                 FROM elementa_student_grades esg
-                WHERE esg.student_id IN (?) AND esg.assessment_id IN (?) AND esg.class_id = ? AND esg.run_status = 'Completed'
-            `, [studentIds, taskIds, curClassId]);
+                WHERE esg.student_id IN (?) AND esg.assessment_id IN (?) AND esg.class_id = ? AND (? IS NULL OR esg.sy_id = ?) AND esg.run_status = 'Completed'
+            `, [studentIds, taskIds, curClassId, curSyId, curSyId]);
             arcadeScores = arc;
         }
 
@@ -338,14 +352,13 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
 
         // 7. Fetch Simulation Laboratory Quiz Submissions (Scoped to Class SY & Effective Quarter)
         if (studentIds.length > 0) {
-            const clsSyId = cls.sy_id || null;
             const [sims] = await dbConn.query(`
                 SELECT esqs.student_id, esqs.quiz_id, esqs.simulation_slug, esqs.score, esqs.total_questions,
                        esqs.percentage, esqs.exp_earned
                 FROM elementa_simulation_quiz_submissions esqs
                 WHERE esqs.student_id IN (?)
                   AND (? IS NULL OR esqs.sy_id = ?)
-            `, [studentIds, clsSyId, clsSyId]);
+            `, [studentIds, curSyId, curSyId]);
 
             if (effectiveQuarter) {
                 simSubmissions = sims.filter(s => SIMULATION_QUARTER_MAP[s.simulation_slug] === effectiveQuarter);
@@ -378,12 +391,12 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
             });
         }
 
-        // 9. Fetch Syllabus Progress
+        // 9. Fetch Syllabus Progress (SY scoped)
         const [progRows] = await dbConn.query(`
             SELECT student_id, progress_percent
             FROM student_progress
-            WHERE subject_id = ? AND student_id IN (?)
-        `, [curSubjectId, studentIds]);
+            WHERE subject_id = ? AND (? IS NULL OR sy_id = ?) AND student_id IN (?)
+        `, [curSubjectId, curSyId, studentIds]);
 
         const progMap = new Map();
         for (const pr of progRows) {
@@ -1346,19 +1359,18 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
         const forumPct = forumsRaw.length > 0 ? (forumsDoneCount / forumsRaw.length) * 100 : null;
         const simAvg = simTakenCount > 0 ? simPctSum / simTakenCount : null;
 
-        // Weighting: 70% Coursework + 30% Simulation
-        const courseworkComponents = [asmtPct, asgnPct, forumPct].filter(p => p !== null);
-        const courseworkPct = courseworkComponents.length > 0
-            ? courseworkComponents.reduce((a, b) => a + b, 0) / courseworkComponents.length
-            : null;
+        // DepEd 5-Pillar Canonical Weighting:
+        // Written Works (30%) + Performance Tasks (30%) + Discussion Forums (10%) + Simulations (20%) + Syllabus (10%)
+        const pAsmt = (asmtPct !== null ? asmtPct : 0) * 0.30;
+        const pAsgn = (asgnPct !== null ? asgnPct : 0) * 0.30;
+        const pForum = (forumPct !== null ? forumPct : 0) * 0.10;
+        const pSim = (simAvg !== null ? simAvg : 0) * 0.20;
+        const pSyl = (syllabusProgress || 0) * 0.10;
+        const qLmsAvg = Math.round((pAsmt + pAsgn + pForum + pSim + pSyl + Number.EPSILON) * 10) / 10;
 
         let finalQuarterGrade = null;
-        if (courseworkPct !== null && simAvg !== null) {
-            finalQuarterGrade = Math.round(((courseworkPct * 0.70) + (simAvg * 0.30)) * 10) / 10;
-        } else if (courseworkPct !== null) {
-            finalQuarterGrade = Math.round(courseworkPct * 10) / 10;
-        } else if (simAvg !== null) {
-            finalQuarterGrade = Math.round(simAvg * 10) / 10;
+        if (asmtPct !== null || asgnPct !== null || forumPct !== null || simAvg !== null) {
+            finalQuarterGrade = qLmsAvg;
         }
 
         const isPassed = finalQuarterGrade !== null && finalQuarterGrade >= 75;
@@ -1474,10 +1486,394 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
     };
 }
 
+/**
+ * Canonical Single Source of Truth (SSOT) Grade Calculation for a Student in a Subject.
+ * Evaluates DepEd 5-pillar quarterly and semestral composite grades:
+ *   - Written Works (Assessments): default 30%
+ *   - Performance Tasks (Assignments): default 30%
+ *   - Discussion Forums: default 10%
+ *   - Interactive Simulations (Lab Quizzes): default 20%
+ *   - Syllabus Progress: default 10%
+ *   -> LMS Coursework Average (80%) + Roll-Call Attendance (20%) = Quarter Final Grade
+ *   -> Semestral Grade: 50% Q1 + 50% Q2 (for Semester 1 / Chem 1)
+ *
+ * @param {object} dbConn - MySQL pool or connection
+ * @param {number} studentId - Student user_id
+ * @param {number} subjectId - Subject ID (e.g., General Chemistry 1)
+ * @param {object} [options] - Optional configurations { activeSy, passingThreshold, weights, classId }
+ * @returns {Promise<object>} Detailed calculation results and Chem 2 prerequisite eligibility
+ */
+async function computeStudentSubjectFinalGrade(dbConn, studentId, subjectId, options = {}) {
+    const sid = parseInt(studentId, 10);
+    const subId = parseInt(subjectId, 10);
+    if (!sid || isNaN(sid) || !subId || isNaN(subId)) {
+        return {
+            studentId: sid || null,
+            subjectId: subId || null,
+            subjectName: 'Unknown Subject',
+            semester: 1,
+            hasActivity: false,
+            classId: null,
+            className: null,
+            attendance: { totalDays: 0, presentDays: 0, lateDays: 0, absentDays: 0, excusedDays: 0, attRate: null },
+            syllabusProgress: 0,
+            quarterGrades: {},
+            semestralGrade: null,
+            passingThreshold: 75.0,
+            isEligible: false,
+            reason: 'Invalid student or subject identifier.'
+        };
+    }
+
+    const [[subject]] = await dbConn.query(
+        `SELECT subject_id, subject_name, subject_code, semester FROM subjects WHERE subject_id = ?`,
+        [subId]
+    );
+    if (!subject) {
+        return {
+            studentId: sid,
+            subjectId: subId,
+            subjectName: 'Not Found',
+            semester: 1,
+            hasActivity: false,
+            classId: null,
+            className: null,
+            attendance: { totalDays: 0, presentDays: 0, lateDays: 0, absentDays: 0, excusedDays: 0, attRate: null },
+            syllabusProgress: 0,
+            quarterGrades: {},
+            semestralGrade: null,
+            passingThreshold: 75.0,
+            isEligible: false,
+            reason: 'Subject not found in curriculum.'
+        };
+    }
+
+    const sy = options.activeSy || await academicHelper.getStrictCurrentSchoolYear(dbConn) || await academicHelper.getCurrentSchoolYear(dbConn);
+    const activeSyId = sy ? Number(sy.sy_id) : null;
+    const passingThreshold = options.passingThreshold !== undefined
+        ? Number(options.passingThreshold)
+        : (sy ? Number(sy.passing_threshold || 75.0) : 75.0);
+
+    const rawWeights = options.weights || {};
+    const parseWeight = (val, def) => {
+        if (val === undefined || val === null || val === '') return def;
+        const n = Number(val);
+        return (!isNaN(n) && n >= 0 && n <= 100) ? Math.round(n * 100) / 100 : def;
+    };
+    const weights = {
+        asmt: parseWeight(rawWeights.asmt, 30),
+        asgn: parseWeight(rawWeights.asgn, 30),
+        forum: parseWeight(rawWeights.forum, 10),
+        sim: parseWeight(rawWeights.sim, 20),
+        syllabus: parseWeight(rawWeights.syllabus, 10),
+        lms: parseWeight(rawWeights.lms, 80),
+        att: parseWeight(rawWeights.att, 20),
+        q1: parseWeight(rawWeights.q1 || rawWeights.w_q1, 50),
+        q2: parseWeight(rawWeights.q2 || rawWeights.w_q2, 50),
+        q3: parseWeight(rawWeights.q3 || rawWeights.w_q3, 50),
+        q4: parseWeight(rawWeights.q4 || rawWeights.w_q4, 50)
+    };
+    const round1 = (num) => Math.round((Number(num) + Number.EPSILON) * 10) / 10;
+
+    // Identify student's enrolled class for this subject
+    let enrolledClass = null;
+    if (options.classId) {
+        const [[cRow]] = await dbConn.query(
+            `SELECT c.class_id, c.class_name, c.sy_id FROM classes c WHERE c.class_id = ? AND c.subject_id = ?`,
+            [options.classId, subId]
+        );
+        if (cRow) enrolledClass = cRow;
+    }
+    if (!enrolledClass) {
+        const [cRows] = await dbConn.query(`
+            SELECT c.class_id, c.class_name, c.sy_id
+            FROM class_students cs
+            JOIN classes c ON c.class_id = cs.class_id
+            WHERE cs.student_id = ? AND c.subject_id = ?
+              AND (? IS NULL OR cs.sy_id = ? OR c.sy_id = ?)
+            ORDER BY (c.sy_id = ?) DESC, c.class_id DESC
+            LIMIT 1
+        `, [sid, subId, activeSyId, activeSyId, activeSyId, activeSyId]);
+        if (cRows.length) enrolledClass = cRows[0];
+    }
+
+    const curClassId = enrolledClass ? enrolledClass.class_id : null;
+    const curClassName = enrolledClass ? enrolledClass.class_name : null;
+    const curSyId = enrolledClass ? Number(enrolledClass.sy_id || activeSyId) : activeSyId;
+
+    // Attendance
+    let attData = { total_days: 0, present_days: 0, late_days: 0, absent_days: 0, excused_days: 0 };
+    if (curClassId) {
+        const [attRows] = await dbConn.query(`
+            SELECT COUNT(*) AS total_days,
+                   SUM(status = 'Present') AS present_days,
+                   SUM(status = 'Late') AS late_days,
+                   SUM(status = 'Absent') AS absent_days,
+                   SUM(status = 'Excused') AS excused_days
+            FROM attendance_records
+            WHERE class_id = ? AND student_id = ?
+        `, [curClassId, sid]);
+        if (attRows.length && attRows[0].total_days > 0) {
+            attData = {
+                total_days: Number(attRows[0].total_days || 0),
+                present_days: Number(attRows[0].present_days || 0),
+                late_days: Number(attRows[0].late_days || 0),
+                absent_days: Number(attRows[0].absent_days || 0),
+                excused_days: Number(attRows[0].excused_days || 0)
+            };
+        }
+    }
+    const attRate = attData.total_days > 0
+        ? Math.round(((attData.present_days + attData.late_days) / attData.total_days) * 100)
+        : null;
+
+    // Syllabus progress
+    const [progRows] = await dbConn.query(`
+        SELECT progress_percent FROM student_progress
+        WHERE student_id = ? AND subject_id = ? AND (? IS NULL OR sy_id = ?)
+        LIMIT 1
+    `, [sid, subId, curSyId, curSyId]);
+    const syllabusProgress = progRows.length ? Number(progRows[0].progress_percent || 0) : 0;
+
+    // Valid Quarters for this Subject
+    const [qRows] = await dbConn.query(
+        `SELECT quarter_id, quarter_number FROM quarters WHERE subject_id = ? ORDER BY quarter_number ASC`,
+        [subId]
+    );
+    let validQuarters = qRows.map(q => Number(q.quarter_number)).filter(n => !isNaN(n));
+    if (validQuarters.length === 0) {
+        validQuarters = (Number(subject.semester) === 2 || /chemistry\s*2/i.test(subject.subject_name)) ? [3, 4] : [1, 2];
+    }
+
+    // Coursework Tasks
+    const [tasks] = await dbConn.query(`
+        SELECT a.assessment_id, a.assessment_name, a.assessment_type, a.category,
+               COALESCE(a.total_items, 10) AS total_items, t.topic_id, t.topic_name, q.quarter_number
+        FROM assessments a
+        JOIN topics t ON a.topic_id = t.topic_id
+        JOIN quarters q ON t.quarter_id = q.quarter_id
+        WHERE q.subject_id = ? AND (? IS NULL OR a.sy_id = ?)
+        ORDER BY q.quarter_number ASC, t.topic_id ASC, a.assessment_id ASC
+    `, [subId, curSyId, curSyId]);
+
+    const taskIds = tasks.map(t => t.assessment_id);
+    const topicAsmts = tasks.filter(t => t.assessment_type !== 'Assignment');
+    const topicAsgns = tasks.filter(t => t.assessment_type === 'Assignment');
+
+    // Discussion Forums
+    const [rawForums] = await dbConn.query(`
+        SELECT ft.forum_id, ft.topic_id, ft.title, COALESCE(ft.base_exp, 100) AS base_exp,
+               COALESCE(
+                   CASE WHEN q.subject_id = ft.subject_id THEN q.quarter_number ELSE NULL END,
+                   (SELECT MIN(q2.quarter_number) FROM quarters q2 WHERE q2.subject_id = ft.subject_id)
+               ) AS quarter_number
+        FROM forum_topics ft
+        LEFT JOIN topics t ON ft.topic_id = t.topic_id
+        LEFT JOIN quarters q ON t.quarter_id = q.quarter_id
+        WHERE ft.subject_id = ? AND (? IS NULL OR ft.sy_id = ?)
+        ORDER BY quarter_number ASC, ft.topic_id ASC, ft.forum_id ASC
+    `, [subId, curSyId, curSyId]);
+
+    // Student Scores
+    const studentScoreMap = new Map();
+    if (taskIds.length > 0) {
+        const [lmsScores] = await dbConn.query(`
+            SELECT ss.assessment_id, ss.score_obtained, ss.total_possible_score, ss.exp_gained
+            FROM student_scores ss
+            WHERE ss.student_id = ? AND ss.assessment_id IN (?)
+        `, [sid, taskIds]);
+
+        for (const sc of lmsScores) {
+            const eff = Number(sc.total_possible_score) || 10;
+            const score = Number(sc.score_obtained) || 0;
+            const pct = eff > 0 ? (score / eff) * 100 : 0;
+            if (!studentScoreMap.has(sc.assessment_id) || pct > studentScoreMap.get(sc.assessment_id).pct) {
+                studentScoreMap.set(sc.assessment_id, { score, total: eff, pct, exp: Number(sc.exp_gained) || 0 });
+            }
+        }
+
+        const [arcadeScores] = await dbConn.query(`
+            SELECT esg.assessment_id, esg.correct_answers AS score_obtained,
+                   esg.points_possible AS total_possible_score, esg.points_earned AS exp_gained, esg.grade_percent
+            FROM elementa_student_grades esg
+            WHERE esg.student_id = ? AND esg.assessment_id IN (?) AND (? IS NULL OR esg.sy_id = ?) AND esg.run_status = 'Completed'
+        `, [sid, taskIds, curSyId, curSyId]);
+
+        for (const arc of arcadeScores) {
+            const eff = Number(arc.total_possible_score) || 10;
+            const score = Number(arc.score_obtained) || 0;
+            const pct = eff > 0 ? (score / eff) * 100 : 0;
+            if (!studentScoreMap.has(arc.assessment_id) || pct > studentScoreMap.get(arc.assessment_id).pct) {
+                studentScoreMap.set(arc.assessment_id, { score, total: eff, pct, exp: Number(arc.exp_gained) || 0 });
+            }
+        }
+    }
+
+    // Forums Done
+    const forumIds = rawForums.map(f => f.forum_id);
+    const forumDoneSet = new Set();
+    if (forumIds.length > 0) {
+        const [fDone] = await dbConn.query(`
+            SELECT sfd.forum_id FROM student_forum_done sfd WHERE sfd.student_id = ? AND sfd.forum_id IN (?)
+        `, [sid, forumIds]);
+        fDone.forEach(fd => forumDoneSet.add(fd.forum_id));
+    }
+
+    // Simulation Quizzes
+    const [sims] = await dbConn.query(`
+        SELECT esqs.quiz_id, esqs.simulation_slug, esqs.score, esqs.total_questions, esqs.percentage, esqs.exp_earned
+        FROM elementa_simulation_quiz_submissions esqs
+        WHERE esqs.student_id = ? AND (? IS NULL OR esqs.sy_id = ?)
+    `, [sid, curSyId, curSyId]);
+
+    const hasAnyActivity = (studentScoreMap.size > 0 || forumDoneSet.size > 0 || sims.length > 0 || syllabusProgress > 0);
+    const quarterGrades = {};
+
+    for (const qNum of validQuarters) {
+        const qAsmts = topicAsmts.filter(a => Number(a.quarter_number) === qNum);
+        const qTotalAsmtItems = qAsmts.reduce((sum, a) => sum + (Number(a.total_items) || 10), 0);
+        let qAsmtScore = 0;
+        let qAsmtSubs = 0;
+        for (const a of qAsmts) {
+            const sc = studentScoreMap.get(a.assessment_id);
+            if (sc) {
+                qAsmtScore += sc.score;
+                qAsmtSubs++;
+            }
+        }
+
+        const qAsgns = topicAsgns.filter(a => Number(a.quarter_number) === qNum);
+        const qTotalAsgnItems = qAsgns.reduce((sum, a) => sum + (Number(a.total_items) || 10), 0);
+        let qAsgnScore = 0;
+        let qAsgnSubs = 0;
+        for (const a of qAsgns) {
+            const sc = studentScoreMap.get(a.assessment_id);
+            if (sc) {
+                qAsgnScore += sc.score;
+                qAsgnSubs++;
+            }
+        }
+
+        const qForums = rawForums.filter(f => Number(f.quarter_number) === qNum);
+        let qForumsDone = 0;
+        for (const f of qForums) {
+            if (forumDoneSet.has(f.forum_id)) qForumsDone++;
+        }
+
+        const qSims = sims.filter(s => SIMULATION_QUARTER_MAP[s.simulation_slug] === qNum);
+        let qSimAvg = null;
+        if (qSims.length > 0) {
+            qSimAvg = Math.round(qSims.reduce((sum, s) => sum + Number(s.percentage || 0), 0) / qSims.length);
+        }
+
+        const qHasActivity = (qAsmtSubs > 0 || qAsgnSubs > 0 || qForumsDone > 0 || qSims.length > 0);
+        const qAsmtPct = (qHasActivity && qTotalAsmtItems > 0) ? Math.round((qAsmtScore / qTotalAsmtItems) * 100) : null;
+        const qAsgnPct = (qHasActivity && qTotalAsgnItems > 0) ? Math.round((qAsgnScore / qTotalAsgnItems) * 100) : null;
+        const qForumPct = (qHasActivity && qForums.length > 0) ? Math.round((qForumsDone / qForums.length) * 100) : null;
+
+        let qLmsAvg = null;
+        let qFinalGrade = null;
+        if (qHasActivity) {
+            const pAsmt = (qAsmtPct !== null ? qAsmtPct : 0) * (weights.asmt / 100);
+            const pAsgn = (qAsgnPct !== null ? qAsgnPct : 0) * (weights.asgn / 100);
+            const pForum = (qForumPct !== null ? qForumPct : 0) * (weights.forum / 100);
+            const pSim = (qSimAvg !== null ? qSimAvg : 0) * (weights.sim / 100);
+            const pSyl = (syllabusProgress || 0) * (weights.syllabus / 100);
+            qLmsAvg = round1(pAsmt + pAsgn + pForum + pSim + pSyl);
+
+            if (attRate !== null) {
+                qFinalGrade = round1((qLmsAvg * (weights.lms / 100)) + (attRate * (weights.att / 100)));
+            } else {
+                qFinalGrade = qLmsAvg;
+            }
+        }
+
+        quarterGrades[qNum] = {
+            quarter: qNum,
+            hasActivity: qHasActivity,
+            asmtPct: qAsmtPct,
+            asgnPct: qAsgnPct,
+            forumPct: qForumPct,
+            simPct: qSimAvg,
+            lmsAvg: qLmsAvg,
+            finalGrade: qFinalGrade
+        };
+    }
+
+    const q1Grade = quarterGrades[1]?.finalGrade ?? null;
+    const q2Grade = quarterGrades[2]?.finalGrade ?? null;
+    const q3Grade = quarterGrades[3]?.finalGrade ?? null;
+    const q4Grade = quarterGrades[4]?.finalGrade ?? null;
+
+    let semestralGrade = null;
+    const isSem1 = validQuarters.includes(1) || validQuarters.includes(2);
+    if (isSem1) {
+        const w1 = weights.q1 || 50;
+        const w2 = weights.q2 || 50;
+        const totW = (w1 + w2) || 100;
+        const normW1 = w1 / totW;
+        const normW2 = w2 / totW;
+
+        if (q1Grade !== null && q2Grade !== null) {
+            semestralGrade = round1((q1Grade * normW1) + (q2Grade * normW2));
+        } else if (q1Grade !== null) {
+            semestralGrade = q1Grade;
+        } else if (q2Grade !== null) {
+            semestralGrade = q2Grade;
+        }
+    } else {
+        const w3 = weights.q3 || 50;
+        const w4 = weights.q4 || 50;
+        const totW = (w3 + w4) || 100;
+        const normW3 = w3 / totW;
+        const normW4 = w4 / totW;
+
+        if (q3Grade !== null && q4Grade !== null) {
+            semestralGrade = round1((q3Grade * normW3) + (q4Grade * normW4));
+        } else if (q3Grade !== null) {
+            semestralGrade = q3Grade;
+        } else if (q4Grade !== null) {
+            semestralGrade = q4Grade;
+        }
+    }
+
+    if (semestralGrade === null && syllabusProgress > 0) {
+        semestralGrade = round1(syllabusProgress);
+    }
+
+    const isEligible = semestralGrade !== null && semestralGrade >= passingThreshold;
+    let reason = '';
+    if (!hasAnyActivity && semestralGrade === null) {
+        reason = `Prerequisite Requirement Not Met: Student has no recorded coursework or grades in ${subject.subject_name}. Completion of ${subject.subject_name} (Passing Threshold: ${passingThreshold}%) is strictly required.`;
+    } else if (isEligible) {
+        reason = `Prerequisite satisfied with final average of ${semestralGrade}% in ${subject.subject_name} (Threshold: ≥${passingThreshold}%).`;
+    } else {
+        reason = `Prerequisite Requirement Not Met: Final average in ${subject.subject_name} is ${semestralGrade ?? 0}%, which is below the passing threshold of ${passingThreshold}%.`;
+    }
+
+    return {
+        studentId: sid,
+        subjectId: subId,
+        subjectName: subject.subject_name,
+        semester: subject.semester,
+        hasActivity: hasAnyActivity,
+        classId: curClassId,
+        className: curClassName,
+        attendance: { ...attData, attRate },
+        syllabusProgress,
+        quarterGrades,
+        semestralGrade,
+        passingThreshold,
+        isEligible,
+        reason
+    };
+}
+
 module.exports = {
     SIMULATION_QUARTER_MAP,
     SIMULATION_TITLE_MAP,
     computeClassGradebookData,
     computeStudentGranularDossier,
+    computeStudentSubjectFinalGrade,
     sanitizeGradebookQueryParams
 };

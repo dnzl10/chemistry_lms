@@ -361,82 +361,34 @@ async function checkStudentPrerequisite(db, studentId, targetSubjectId, activeSy
 
     const chem1Id = chem1Subject.subject_id;
 
-    // Check if student was enrolled in Chem 1 via class_students
-    const [[chem1Enrollment]] = await db.query(
-        `SELECT cs.class_id, c.class_name, c.sy_id 
-         FROM class_students cs 
-         JOIN classes c ON c.class_id = cs.class_id 
-         WHERE cs.student_id = ? AND c.subject_id = ? 
-         LIMIT 1`,
-        [studentId, chem1Id]
-    );
+    // Delegate to Canonical Single Source of Truth (SSOT) Grade Calculation Engine
+    const gradebookHelper = require('./gradebookHelper');
+    const gradeResult = await gradebookHelper.computeStudentSubjectFinalGrade(db, studentId, chem1Id, {
+        activeSy: sy,
+        passingThreshold: threshold
+    });
 
-    // Check if student enrolled in Chem 1 progress table
-    const [[progressRow]] = await db.query(
-        `SELECT progress_percent FROM student_progress WHERE student_id = ? AND subject_id = ?`,
-        [studentId, chem1Id]
-    );
+    const finalGrade = gradeResult.semestralGrade;
 
-    // Compute composite student coursework score in Chem 1
-    const [scoreRows] = await db.query(`
-        SELECT ss.score_obtained, ss.total_items
-        FROM student_scores ss
-        JOIN assessments a ON a.assessment_id = ss.assessment_id
-        JOIN quarters q ON q.quarter_id = a.quarter_id
-        WHERE ss.student_id = ? AND q.subject_id = ? AND ss.total_items > 0
-    `, [studentId, chem1Id]);
-
-    // Compute arcade simulation grade percent in Chem 1
-    const [gameRows] = await db.query(`
-        SELECT esg.grade_percent
-        FROM elementa_student_grades esg
-        JOIN classes c ON esg.class_id = c.class_id
-        WHERE esg.student_id = ? AND c.subject_id = ? AND esg.grade_percent IS NOT NULL
-    `, [studentId, chem1Id]);
-
-    if (!chem1Enrollment && !progressRow && scoreRows.length === 0 && gameRows.length === 0) {
+    if (!gradeResult.hasActivity && finalGrade === null) {
         return {
             eligible: false,
             reason: `Prerequisite Requirement Not Met: Student has not taken ${chem1Subject.subject_name}. Completion of ${chem1Subject.subject_name} (Passing Threshold: ${threshold}%) is strictly required before enrolling in ${targetSubject.subject_name}.`,
             chem1Grade: 0,
-            threshold
+            threshold,
+            quarterGrades: gradeResult.quarterGrades,
+            breakdown: gradeResult
         };
     }
 
-    let totalPointsObtained = 0;
-    let totalPointsPossible = 0;
-    scoreRows.forEach(row => {
-        totalPointsObtained += Number(row.score_obtained || 0);
-        totalPointsPossible += Number(row.total_items || 0);
-    });
-
-    const courseworkPct = totalPointsPossible > 0 ? (totalPointsObtained / totalPointsPossible) * 100 : null;
-    let arcadePct = null;
-    if (gameRows.length > 0) {
-        const sumGame = gameRows.reduce((acc, r) => acc + Number(r.grade_percent || 0), 0);
-        arcadePct = sumGame / gameRows.length;
-    }
-
-    let finalGrade = 0;
-    if (courseworkPct !== null && arcadePct !== null) {
-        // Standard LMS 70% Coursework + 30% Simulation weighting
-        finalGrade = (courseworkPct * 0.70) + (arcadePct * 0.30);
-    } else if (courseworkPct !== null) {
-        finalGrade = courseworkPct;
-    } else if (arcadePct !== null) {
-        finalGrade = arcadePct;
-    } else if (progressRow) {
-        finalGrade = Number(progressRow.progress_percent || 0);
-    }
-
-    finalGrade = Math.round(finalGrade * 100) / 100;
-
-    if (finalGrade < threshold) {
+    if (!gradeResult.isEligible) {
         return {
             eligible: false,
-            reason: `Prerequisite Requirement Not Met: Your final average in ${chem1Subject.subject_name} is ${finalGrade}%, which is below the passing threshold of ${threshold}%.`,
-            chem1Grade: finalGrade,
-            threshold
+            reason: `Prerequisite Requirement Not Met: Your final average in ${chem1Subject.subject_name} is ${finalGrade ?? 0}%, which is below the passing threshold of ${threshold}%.`,
+            chem1Grade: finalGrade ?? 0,
+            threshold,
+            quarterGrades: gradeResult.quarterGrades,
+            breakdown: gradeResult
         };
     }
 
@@ -444,7 +396,9 @@ async function checkStudentPrerequisite(db, studentId, targetSubjectId, activeSy
         eligible: true,
         reason: `Prerequisite satisfied with grade ${finalGrade}% in ${chem1Subject.subject_name}.`,
         chem1Grade: finalGrade,
-        threshold
+        threshold,
+        quarterGrades: gradeResult.quarterGrades,
+        breakdown: gradeResult
     };
 }
 

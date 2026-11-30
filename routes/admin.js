@@ -9308,8 +9308,6 @@ router.get('/rm/export/curriculum', requireAdmin, async (req, res) => {
                 `Quarter ${r.quarter_number}`,
                 r.topic_name   || '(No Topics)',
                 mC,
-                aC,
-                asgnC,
                 fC,
                 `${pct}%`,
             ]);
@@ -11370,4 +11368,4 @@ router.get('/arcade-hardware-monitor', requireAdmin, async (req, res) => {
     }
 });
 
-module.exports = router;
+module.exports = router;
