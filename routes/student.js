@@ -4950,6 +4950,35 @@ async function verifyStudentForumAccess(studentId, forumId, currentSyId) {
 }
 
 /**
+ * Automatically marks a forum as completed and awards completion EXP once
+ * a student submits a verified discussion topic or reply.
+ */
+async function autoCompleteForumForStudent(studentId, forumRow, completedAt = new Date()) {
+    try {
+        const expResult = await forumExpService.awardForumCompletionExp(db, studentId, forumRow.forum_id, completedAt);
+        await recalculateProgress(studentId, forumRow.subject_id, forumRow.sy_id);
+        return {
+            is_done: true,
+            newlyCompleted: !expResult.alreadyAwarded,
+            alreadyAwarded: Boolean(expResult.alreadyAwarded),
+            expAwarded: expResult.expAwarded || 0,
+            timeTier: expResult.timeTier || null,
+            tierTitle: expResult.tierTitle || null
+        };
+    } catch (err) {
+        console.error('[AUTO COMPLETE FORUM ERROR]', err);
+        return {
+            is_done: false,
+            newlyCompleted: false,
+            alreadyAwarded: false,
+            expAwarded: 0,
+            timeTier: null,
+            tierTitle: null
+        };
+    }
+}
+
+/**
  * Verifies that a forum_replies row belongs to a Current SY forum accessible
  * to the authenticated student.
  */
@@ -5053,21 +5082,57 @@ router.get('/forums/view/:id', async (req, res) => {
         let totalResponsesCount = 0;
         discussions.forEach(d => { totalResponsesCount += (1 + (d.reply_count || 0)); });
 
-        // Check if student has posted in this forum (for post-first gating)
-        const [[postCountRow]] = await db.query(
-            `SELECT COUNT(*) AS cnt FROM forum_replies WHERE topic_id = ? AND user_id = ?`,
-            [forumId, studentId]
-        );
-        const hasPosted = postCountRow && postCountRow.cnt > 0;
+        // Check if student has posted in this forum (verified participation source of truth)
+        const participation = await forumExpService.getStudentForumParticipation(db, studentId, forumId);
+        const hasPosted = participation.participated;
 
-        // Dynamic EXP preview based on current time
+        // Auto-heal legacy participants who posted before server-side auto-completion
+        if (hasPosted && !forum.is_done) {
+            const healResult = await autoCompleteForumForStudent(studentId, forum, participation.firstPostAt || new Date());
+            if (healResult.is_done) {
+                forum.is_done = 1;
+            }
+        }
+
+        // Dynamic EXP preview / earned EXP summary
         let expPreview = null;
         try {
-            const [[priorCompletions]] = await db.query(
-                `SELECT COUNT(*) AS cnt FROM student_forum_done WHERE forum_id = ?`,
-                [forumId]
-            );
-            expPreview = forumExpService.calculateForumExp(forum, new Date(), priorCompletions ? priorCompletions.cnt : 0);
+            if (forum.is_done) {
+                const [[doneRow]] = await db.query(
+                    `SELECT exp_awarded, time_tier FROM student_forum_done WHERE student_id = ? AND forum_id = ? LIMIT 1`,
+                    [studentId, forumId]
+                );
+                if (doneRow) {
+                    const tierLabels = {
+                        early_bird: '⚡ Early Bird / Pioneer',
+                        prompt_scholar: '🏃 Prompt Scholar',
+                        standard: '🕒 On-Time Completion',
+                        late: '⏳ Late Submission'
+                    };
+                    const label = tierLabels[doneRow.time_tier] || '✅ Forum Completed';
+                    expPreview = {
+                        expToAward: Number(doneRow.exp_awarded) || 0,
+                        exp_awarded: Number(doneRow.exp_awarded) || 0,
+                        timeTier: doneRow.time_tier || 'standard',
+                        tierTitle: label,
+                        time_label: label,
+                        earned: true
+                    };
+                }
+            }
+            if (!expPreview) {
+                const [[priorCompletions]] = await db.query(
+                    `SELECT COUNT(*) AS cnt FROM student_forum_done WHERE forum_id = ?`,
+                    [forumId]
+                );
+                const calc = forumExpService.calculateForumExp(forum, new Date(), priorCompletions ? priorCompletions.cnt : 0);
+                expPreview = {
+                    ...calc,
+                    time_label: calc.tierTitle,
+                    exp_awarded: calc.expToAward,
+                    earned: false
+                };
+            }
         } catch (expErr) {
             console.warn('[EXP Preview Error]', expErr);
         }
@@ -5396,6 +5461,9 @@ router.post('/api/forum-subreply', (req, res) => {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [safeForumId, studentId, isAnon, safeParentId, content, filePath, fileName, fileType]);
 
+            // Auto-complete forum & award EXP on verified participation
+            const completion = await autoCompleteForumForStudent(studentId, forumAccess, new Date());
+
             // Trigger in-app notification to thread author and @mentioned users
             const senderName = isAnon ? 'Anonymous Student' : `${req.user.first_name || 'Student'} ${req.user.last_name || ''}`.trim();
             notifyForumReplyAndMentions({
@@ -5408,7 +5476,7 @@ router.post('/api/forum-subreply', (req, res) => {
                 isAnonymous: Boolean(isAnon)
             }).catch(() => { });
 
-            res.json({ success: true, reply_id: result.insertId });
+            res.json({ success: true, reply_id: result.insertId, completion });
         } catch (dbErr) {
             console.error('[FORUM SUBREPLY ERROR]', dbErr);
             res.status(500).json({ success: false, error: dbErr.message });
@@ -5472,6 +5540,9 @@ router.post('/api/forum-discussion-topic', (req, res) => {
                 VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NOW())
             `, [safeForumId, studentId, isAnon, title, content, filePath, fileName, fileType, extLink]);
 
+            // Auto-complete forum & award EXP on verified participation
+            const completion = await autoCompleteForumForStudent(studentId, forumAccess, new Date());
+
             // Trigger in-app notification to topic instructor and @mentioned users
             const senderName = isAnon ? 'Anonymous Student' : `${req.user.first_name || 'Student'} ${req.user.last_name || ''}`.trim();
             notifyForumReplyAndMentions({
@@ -5484,7 +5555,7 @@ router.post('/api/forum-discussion-topic', (req, res) => {
                 isAnonymous: Boolean(isAnon)
             }).catch(() => { });
 
-            res.json({ success: true, reply_id: result.insertId });
+            res.json({ success: true, reply_id: result.insertId, completion });
         } catch (dbErr) {
             console.error('[FORUM DISCUSSION TOPIC ERROR]', dbErr);
             res.status(500).json({ success: false, error: dbErr.message });
@@ -6025,6 +6096,9 @@ router.post('/api/forum-reply', (req, res) => {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [forum_id, userId, isAnon, safeParentId, content, filePath, fileName, fileType]);
 
+            // Auto-complete forum & award EXP on verified participation
+            const completion = await autoCompleteForumForStudent(userId, forumAccess, new Date());
+
             // Trigger in-app notification to thread author and @mentioned users
             const senderName = isAnon ? 'Anonymous Student' : `${req.user.first_name || 'Student'} ${req.user.last_name || ''}`.trim();
             notifyForumReplyAndMentions({
@@ -6037,7 +6111,7 @@ router.post('/api/forum-reply', (req, res) => {
                 isAnonymous: Boolean(isAnon)
             }).catch(() => { });
 
-            return res.status(200).json({ success: true, reply_id: result.insertId });
+            return res.status(200).json({ success: true, reply_id: result.insertId, completion });
 
         } catch (sqlErr) {
             console.error('[FORUM REPLY] DB error:', sqlErr);
@@ -6060,38 +6134,47 @@ router.post('/api/forum-done', async (req, res) => {
     try {
         const forumRow = await verifyStudentForumAccess(studentId, forum_id, req.currentSyId);
         if (!forumRow) {
-            return res.status(403).json({ success: false, error: 'Forbidden: Forum does not belong to your current school year.' });
+            return res.status(403).json({ success: false, error: 'Forbidden: Forum is locked or does not belong to your current school year.' });
+        }
+
+        // Anti-cheat participation guard: require at least one verified post/reply in forum_replies
+        const participation = await forumExpService.getStudentForumParticipation(db, studentId, forum_id);
+        if (!participation.participated) {
+            return res.status(403).json({
+                success: false,
+                is_done: false,
+                requiresParticipation: true,
+                error: 'You must post a discussion topic or reply before this forum can be marked as completed.'
+            });
         }
 
         const [existing] = await db.query(
-            'SELECT id, exp_awarded FROM student_forum_done WHERE student_id = ? AND forum_id = ?',
+            'SELECT id, exp_awarded, time_tier FROM student_forum_done WHERE student_id = ? AND forum_id = ?',
             [studentId, forum_id]
         );
 
-        let is_done = false;
-        let expAwarded = 0;
-        let timeTier = null;
-        let tierTitle = null;
-
+        // Idempotent: once verified & completed, do not allow toggling back to un-done
         if (existing.length > 0) {
-            const prevAwarded = existing[0].exp_awarded || 0;
-            if (prevAwarded > 0) {
-                await db.query('UPDATE users SET total_exp = GREATEST(0, total_exp - ?) WHERE user_id = ?', [prevAwarded, studentId]);
-                await levelProgressionService.recalculateStudentLevel(studentId, db);
-            }
-            await db.query('DELETE FROM student_forum_done WHERE student_id = ? AND forum_id = ?', [studentId, forum_id]);
-            is_done = false;
-        } else {
-            const expResult = await forumExpService.awardForumCompletionExp(db, studentId, forum_id, new Date());
-            is_done = true;
-            expAwarded = expResult.expAwarded || 0;
-            timeTier = expResult.timeTier;
-            tierTitle = expResult.tierTitle;
+            return res.json({
+                success: true,
+                is_done: true,
+                alreadyCompleted: true,
+                expAwarded: existing[0].exp_awarded || 0,
+                timeTier: existing[0].time_tier || null
+            });
         }
 
+        const expResult = await forumExpService.awardForumCompletionExp(db, studentId, forum_id, participation.firstPostAt || new Date());
         await recalculateProgress(studentId, forumRow.subject_id, forumRow.sy_id);
 
-        res.json({ success: true, is_done, expAwarded, timeTier, tierTitle });
+        return res.json({
+            success: true,
+            is_done: true,
+            newlyCompleted: !expResult.alreadyAwarded,
+            expAwarded: expResult.expAwarded || 0,
+            timeTier: expResult.timeTier || null,
+            tierTitle: expResult.tierTitle || null
+        });
     } catch (err) {
         console.error('[FORUM DONE API]', err);
         res.status(500).json({ success: false, error: err.message });

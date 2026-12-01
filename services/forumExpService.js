@@ -302,9 +302,86 @@ async function revokeEndorsementExp(dbConn, replyId) {
     };
 }
 
+/**
+ * Checks whether a student has posted at least one discussion topic or reply
+ * in the specified forum (verified source of truth for participation).
+ *
+ * @param {object|null} dbConn
+ * @param {number} studentId
+ * @param {number} forumId
+ * @returns {Promise<{ participated: boolean, postCount: number, firstPostAt: Date|null }>}
+ */
+async function getStudentForumParticipation(dbConn, studentId, forumId) {
+    const conn = dbConn || pool;
+    const [[row]] = await conn.execute(
+        `SELECT COUNT(*) AS cnt, MIN(created_at) AS first_post_at
+         FROM forum_replies
+         WHERE topic_id = ? AND user_id = ?`,
+        [forumId, studentId]
+    );
+    const postCount = row ? Number(row.cnt) || 0 : 0;
+    return {
+        participated: postCount > 0,
+        postCount,
+        firstPostAt: row && row.first_post_at ? row.first_post_at : null
+    };
+}
+
+async function hasStudentParticipatedInForum(dbConn, studentId, forumId) {
+    const { participated } = await getStudentForumParticipation(dbConn, studentId, forumId);
+    return participated;
+}
+
+/**
+ * Revokes forum completion credit and EXP if a student no longer has any
+ * remaining replies in the forum (e.g., after teacher moderation deletes spam).
+ *
+ * @param {object|null} dbConn
+ * @param {number} studentId
+ * @param {number} forumId
+ * @returns {Promise<object>}
+ */
+async function revokeForumCompletionIfNoReplies(dbConn, studentId, forumId) {
+    const conn = dbConn || pool;
+
+    const participated = await hasStudentParticipatedInForum(conn, studentId, forumId);
+    if (participated) {
+        return { revoked: false, expRevoked: 0, reason: 'student_still_has_replies' };
+    }
+
+    const [existing] = await conn.execute(
+        `SELECT id, exp_awarded FROM student_forum_done WHERE student_id = ? AND forum_id = ?`,
+        [studentId, forumId]
+    );
+
+    if (existing.length === 0) {
+        return { revoked: false, expRevoked: 0, reason: 'not_marked_done' };
+    }
+
+    const expToRevoke = Number(existing[0].exp_awarded) || 0;
+
+    await conn.execute(
+        `DELETE FROM student_forum_done WHERE student_id = ? AND forum_id = ?`,
+        [studentId, forumId]
+    );
+
+    if (expToRevoke > 0) {
+        await conn.execute(
+            `UPDATE users SET total_exp = GREATEST(0, total_exp - ?) WHERE user_id = ?`,
+            [expToRevoke, studentId]
+        );
+        await levelProgressionService.recalculateStudentLevel(studentId, conn);
+    }
+
+    return { revoked: true, expRevoked: expToRevoke };
+}
+
 module.exports = {
     calculateForumExp,
     awardForumCompletionExp,
     awardEndorsementExp,
-    revokeEndorsementExp
+    revokeEndorsementExp,
+    getStudentForumParticipation,
+    hasStudentParticipatedInForum,
+    revokeForumCompletionIfNoReplies
 };
