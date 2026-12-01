@@ -1038,7 +1038,8 @@ router.get('/class/:classId', isTeacher, async (req, res) => {
                         SELECT lm.*, 0 AS query_count
                         FROM learning_materials lm 
                         WHERE lm.topic_id = ?
-                          AND lm.sy_id = ?`, [t.topic_id, currentSyId]),
+                          AND lm.sy_id = ?
+                        ORDER BY lm.created_at DESC, lm.material_id DESC`, [t.topic_id, currentSyId]),
                     db.execute(`
                         SELECT a.*,
                             (SELECT COUNT(*) FROM elementa_game_sessions egs WHERE egs.assessment_id = a.assessment_id AND egs.sy_id = ?) AS submission_count,
@@ -1047,13 +1048,13 @@ router.get('/class/:classId', isTeacher, async (req, res) => {
                         WHERE a.topic_id = ? 
                           AND a.sy_id = ?
                           AND a.class_id = ?
-                        ORDER BY a.assessment_id ASC`, [currentSyId, currentSyId, t.topic_id, currentSyId, classId]),
+                        ORDER BY a.created_at DESC, a.assessment_id DESC`, [currentSyId, currentSyId, t.topic_id, currentSyId, classId]),
                     db.execute(`
                         SELECT * FROM forum_topics 
                         WHERE topic_id = ? 
                           AND sy_id = ?
                           AND (class_id = ? OR class_id IS NULL)
-                        ORDER BY is_pinned DESC, created_at DESC`, [t.topic_id, currentSyId, classId]),
+                        ORDER BY is_pinned DESC, created_at DESC, forum_id DESC`, [t.topic_id, currentSyId, classId]),
                 ]);
                 t.materials = mats;
                 t.assessments = asms.filter(a => a.assessment_type !== 'Assignment');
@@ -2021,10 +2022,10 @@ router.get('/api/topic/:tid/materials', isTeacher, async (req, res) => {
             await verifyTeacherClassInCurrentSY(db, req.user.user_id, class_id, topicMeta.currentSyId);
         }
         const [materials] = await db.query(
-            `SELECT material_id, topic_id, title, material_type, file_path_or_url, is_locked, uploaded_by
+            `SELECT material_id, topic_id, title, material_type, file_path_or_url, is_locked, uploaded_by, created_at
              FROM learning_materials
              WHERE topic_id = ? AND sy_id = ?
-             ORDER BY material_id ASC`,
+             ORDER BY created_at DESC, material_id DESC`,
             [topicId, topicMeta.currentSyId]
         );
         res.json({ success: true, materials });
@@ -6100,7 +6101,7 @@ async function handleGetStudentDetailedScores(req, res) {
                    COALESCE(a.assessment_type, 'Assignment') AS assessment_type,
                    COALESCE(a.category, 'Homework') AS category,
                    COALESCE(NULLIF(a.total_items, 0), 100) AS total_items,
-                   a.due_date, a.is_group_assignment, a.instructions
+                   a.due_date, a.is_group_assignment, a.instructions, a.created_at
             FROM assessments a
             WHERE a.topic_id IN (
                 SELECT t.topic_id FROM topics t
@@ -6108,7 +6109,7 @@ async function handleGetStudentDetailedScores(req, res) {
                 WHERE q.subject_id = ?
             )
               AND a.sy_id = ?
-            ORDER BY a.topic_id ASC, a.assessment_type ASC, a.assessment_id ASC
+            ORDER BY a.topic_id ASC, a.created_at DESC, a.assessment_id DESC
         `, [effSubjectId, effSyId]);
 
         // 4. Fetch student's LMS scores (strict Current SY)
@@ -6157,7 +6158,7 @@ async function handleGetStudentDetailedScores(req, res) {
 
         // 6. Fetch all assigned discussion forums for this subject (strict Current SY)
         const [allSubjectForums] = await db.query(`
-            SELECT ft.forum_id, ft.topic_id, ft.title, ft.base_exp, ft.due_date,
+            SELECT ft.forum_id, ft.topic_id, ft.title, ft.base_exp, ft.due_date, ft.is_pinned, ft.created_at,
                    COALESCE(CASE WHEN q.subject_id = ft.subject_id THEN t.topic_name ELSE NULL END, 'General Subject Forum') AS topic_name,
                    COALESCE(
                        CASE WHEN q.subject_id = ft.subject_id THEN q.quarter_number ELSE NULL END,
@@ -6167,7 +6168,7 @@ async function handleGetStudentDetailedScores(req, res) {
             LEFT JOIN topics t ON ft.topic_id = t.topic_id
             LEFT JOIN quarters q ON t.quarter_id = q.quarter_id
             WHERE ft.subject_id = ? AND ft.sy_id = ?
-            ORDER BY quarter_number ASC, ft.topic_id ASC, ft.forum_id ASC
+            ORDER BY quarter_number ASC, ft.topic_id ASC, ft.is_pinned DESC, ft.created_at DESC, ft.forum_id DESC
         `, [effSubjectId, effSyId]);
 
         // 7. Fetch student's completed forum records (strict Current SY)
