@@ -9034,12 +9034,15 @@ router.post('/api/forum', isTeacher, handleForumUpload, async (req, res) => {
         const [newForum] = await db.execute(`
             SELECT ft.*, u.first_name AS teacher_first, u.last_name AS teacher_last,
                    u.profile_pic AS teacher_pic,
-                   t.topic_name, q.quarter_number,
+                   t.topic_name, COALESCE(t.is_locked, 0) AS topic_is_locked,
+                   q.quarter_number, COALESCE(q.is_locked, 0) AS quarter_is_locked,
+                   s.subject_name,
                    c.class_name
             FROM forum_topics ft
             JOIN users u ON ft.teacher_id = u.user_id
             LEFT JOIN topics t ON ft.topic_id = t.topic_id
             LEFT JOIN quarters q ON t.quarter_id = q.quarter_id
+            LEFT JOIN subjects s ON ft.subject_id = s.subject_id
             LEFT JOIN classes c ON ft.class_id = c.class_id
             WHERE ft.forum_id = ?`,
             [result.insertId]
@@ -9056,6 +9059,43 @@ router.post('/api/forum', isTeacher, handleForumUpload, async (req, res) => {
         forum.done_count = roster.done_count;
         forum.enrolled_count = roster.enrolled_count;
         forum.last_reply_at = null;
+
+        // Dispatch in-app notification to enrolled Current SY students when the forum is unlocked & visible
+        const isForumVisible = Number(forum.topic_is_locked) === 0 && Number(forum.quarter_is_locked) === 0;
+        if (isForumVisible && roster.students && roster.students.length > 0) {
+            try {
+                const studentIds = roster.students.map(st => st.student_id);
+                const senderName = `${forum.teacher_first || 'Instructor'} ${forum.teacher_last || ''}`.trim();
+                const cleanTitle = (forum.title || 'New Forum').length > 70
+                    ? forum.title.substring(0, 67) + '...'
+                    : (forum.title || 'New Forum');
+                const scopeLabel = forum.class_name || forum.subject_name || 'your class';
+                const duePart = forum.due_date
+                    ? ` · Due ${new Date(forum.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                    : '';
+                const expPart = forum.base_exp ? ` (+${forum.base_exp} Base EXP)` : '';
+
+                await notificationService.dispatch({
+                    recipientIds: studentIds,
+                    actorId: teacherId,
+                    role: 'Student',
+                    category: 'forum',
+                    priority: 'high',
+                    eventType: 'forum_created',
+                    title: `New Forum: ${cleanTitle}`,
+                    message: `${senderName} posted a new discussion forum in ${scopeLabel}${duePart}${expPart}.`,
+                    targetUrl: `/forums/view/${forum.forum_id}`,
+                    metadata: {
+                        forumId: forum.forum_id,
+                        subjectId: forum.subject_id,
+                        classId: forum.class_id || null,
+                        topicId: forum.topic_id || null
+                    }
+                });
+            } catch (notifErr) {
+                console.error('[Teacher Forum Creation Notification Error]', notifErr.message);
+            }
+        }
 
         res.json({ success: true, forum });
 
