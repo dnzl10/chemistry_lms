@@ -909,6 +909,27 @@ function updateFilesList(replies) {
 }
 
 // ─── MARK FORUM DONE ─────────────────────────────────────────────────────────
+function applyForumDoneBadge(forumId) {
+    if (!forumId) return;
+    const badgeId = `done-${forumId}`;
+    if (!document.getElementById(badgeId)) {
+        const allCards = document.querySelectorAll('.forum-card');
+        allCards.forEach(c => {
+            const btn = c.querySelector(`button[onclick*="${forumId}"]`);
+            if (btn) {
+                const badgesArea = c.querySelector('.flex.flex-wrap.items-center');
+                if (badgesArea && !c.querySelector('.done-badge')) {
+                    badgesArea.insertAdjacentHTML('afterbegin',
+                        `<span id="done-${forumId}" class="done-badge inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide badge-pop"><i class="fas fa-check-circle"></i> Done</span>`
+                    );
+                }
+            }
+        });
+    }
+    const modalBadge = document.getElementById('modalDoneBadge');
+    if (modalBadge) modalBadge.classList.replace('hidden', 'inline-flex');
+}
+
 async function markForumDone(forumId) {
     if (!forumId || window._markingDoneInProgress) return;
     const badgeId = `done-${forumId}`;
@@ -916,30 +937,15 @@ async function markForumDone(forumId) {
 
     window._markingDoneInProgress = true;
     try {
-        await fetch('/api/forum-done', {
+        const res = await fetch('/api/forum-done', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ forum_id: forumId })
         });
-        // Update the card badge in the list
-        if (!document.getElementById(badgeId)) {
-            // Find the right card
-            const allCards = document.querySelectorAll('.forum-card');
-            allCards.forEach(c => {
-                const btn = c.querySelector(`button[onclick*="${forumId}"]`);
-                if (btn) {
-                    const badgesArea = c.querySelector('.flex.flex-wrap.items-center');
-                    if (badgesArea && !c.querySelector('.done-badge')) {
-                        badgesArea.insertAdjacentHTML('afterbegin',
-                            `<span id="done-${forumId}" class="done-badge inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide badge-pop"><i class="fas fa-check-circle"></i> Done</span>`
-                        );
-                    }
-                }
-            });
+        const result = await res.json();
+        if (res.ok && result.success && result.is_done) {
+            applyForumDoneBadge(forumId);
         }
-        // Update modal badge
-        const modalBadge = document.getElementById('modalDoneBadge');
-        if (modalBadge) modalBadge.classList.replace('hidden','inline-flex');
     } catch (e) { /* silent */ } finally {
         window._markingDoneInProgress = false;
     }
@@ -1028,8 +1034,12 @@ document.getElementById('replyForm').addEventListener('submit', async function(e
         await loadReplies();
         scrollToLatest(true);
 
-        // Mark done
-        await markForumDone(currentForumId);
+        // Server auto-completes on verified reply; sync badge directly
+        if (data.completion && data.completion.is_done) {
+            applyForumDoneBadge(currentForumId);
+        } else {
+            await markForumDone(currentForumId);
+        }
     } catch (err) {
         alert('Error: ' + err.message);
     } finally {

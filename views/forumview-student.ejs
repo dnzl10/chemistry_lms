@@ -440,18 +440,18 @@
                                     <div class="p-4 bg-emerald-50/60 border border-emerald-200/80 rounded-2xl transition hover:shadow-md hover:shadow-emerald-500/10">
                                         <div class="flex justify-between items-center mb-2.5">
                                             <span class="text-xs font-extrabold uppercase text-emerald-800 tracking-wider">My Progress</span>
-                                            <button id="markDoneBtn" onclick="toggleForumDone(<%= forum.forum_id %>)" class="status-badge <%= forum.is_done ? 'done' : 'not-done' %> cursor-pointer">
-                                                <i id="markDoneIcon" class="fas <%= forum.is_done ? 'fa-check-circle' : 'fa-circle' %>"></i>
-                                                <span id="markDoneText"><%= forum.is_done ? 'Done' : 'Mark as Done' %></span>
-                                            </button>
+                                            <span id="forumStatusBadge" class="status-badge <%= forum.is_done ? 'done' : 'not-done' %>" title="<%= forum.is_done ? 'Verified participation' : 'Auto-completes once you post a topic or reply' %>">
+                                                <i id="forumStatusIcon" class="fas <%= forum.is_done ? 'fa-check-circle' : 'fa-clock' %>"></i>
+                                                <span id="forumStatusText"><%= forum.is_done ? 'Completed' : 'Pending Post' %></span>
+                                            </span>
                                         </div>
-                                        <p class="text-xs font-bold text-emerald-900 leading-snug">
-                                            <%= forum.is_done ? 'You have marked this forum activity as completed.' : 'Post a discussion topic or reply to peers to fulfill your assignment.' %>
+                                        <p id="forumProgressNote" class="text-xs font-bold text-emerald-900 leading-snug">
+                                            <%= forum.is_done ? 'Verified participation — your contribution earned completion credit.' : 'Post a discussion topic or reply to a peer to automatically complete this forum and earn EXP.' %>
                                         </p>
                                         <% if (typeof expPreview !== 'undefined' && expPreview) { %>
                                         <div class="mt-2 pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[11px]">
-                                            <span class="font-bold text-emerald-800"><%= expPreview.time_label %></span>
-                                            <span class="font-black px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">+<%= expPreview.exp_awarded %> EXP</span>
+                                            <span id="forumExpPreviewLabel" class="font-bold text-emerald-800"><%= expPreview.time_label || expPreview.tierTitle || 'Completion Reward' %></span>
+                                            <span id="forumExpPreviewBadge" class="font-black px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">+<%= expPreview.exp_awarded ?? expPreview.expToAward ?? 0 %> EXP<%= expPreview.earned ? ' Earned' : '' %></span>
                                         </div>
                                         <% } %>
                                     </div>
@@ -1166,50 +1166,33 @@
             closeAllActionDropdowns();
         });
 
-        // ── Mark as Done Toggle ──────────────────────────────────────────────
-        async function toggleForumDone(forumId) {
-            const btn = document.getElementById('markDoneBtn');
-            const icon = document.getElementById('markDoneIcon');
-            const text = document.getElementById('markDoneText');
+        // ── Verified Participation Completion UI Sync ────────────────────────
+        function markForumUiCompleted(completion) {
+            const badge = document.getElementById('forumStatusBadge');
+            const icon = document.getElementById('forumStatusIcon');
+            const text = document.getElementById('forumStatusText');
+            const note = document.getElementById('forumProgressNote');
+            if (badge) {
+                badge.className = "status-badge done";
+                badge.title = "Verified participation";
+            }
+            if (icon) icon.className = "fas fa-check-circle text-xs";
+            if (text) text.textContent = "Completed";
+            if (note) note.textContent = "Verified participation — your contribution earned completion credit.";
 
-            try {
-                const res = await fetch('/api/forum-done', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ forum_id: forumId })
-                });
-                const data = await res.json();
+            const pill = document.getElementById('statStatusPill');
+            if (pill) {
+                pill.className = "text-xs font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+                pill.textContent = "Completed";
+            }
+            const bar = document.getElementById('statProgressBar');
+            if (bar) bar.style.width = "100%";
 
-                if (data.success) {
-                    if (data.is_done) {
-                        btn.className = "status-badge done cursor-pointer";
-                        icon.className = "fas fa-check-circle text-xs";
-                        text.textContent = "Done";
-                        showToast('Forum marked as completed! 🎉', 'success');
-                        const pill = document.getElementById('statStatusPill');
-                        if (pill) {
-                            pill.className = "text-xs font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
-                            pill.textContent = "Completed";
-                        }
-                        const bar = document.getElementById('statProgressBar');
-                        if (bar) bar.style.width = "100%";
-                    } else {
-                        btn.className = "status-badge not-done cursor-pointer";
-                        icon.className = "fas fa-circle text-xs";
-                        text.textContent = "Mark as Done";
-                        showToast('Forum marked as not completed.', 'info');
-                        const pill = document.getElementById('statStatusPill');
-                        if (pill) {
-                            pill.className = "text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-700";
-                            pill.textContent = "Action Required";
-                        }
-                        const bar = document.getElementById('statProgressBar');
-                        if (bar) bar.style.width = "35%";
-                    }
-                }
-            } catch (err) {
-                console.error('Failed to toggle forum done status:', err);
-                showToast('Unable to update completion status.', 'error');
+            if (completion && completion.expAwarded > 0) {
+                const expLabel = document.getElementById('forumExpPreviewLabel');
+                const expBadge = document.getElementById('forumExpPreviewBadge');
+                if (expLabel && completion.tierTitle) expLabel.textContent = completion.tierTitle;
+                if (expBadge) expBadge.textContent = `+${completion.expAwarded} EXP Earned`;
             }
         }
 
@@ -2265,7 +2248,15 @@
                         }
                     }
 
-                    showToast('Reply posted successfully!', 'success');
+                    if (data.completion && data.completion.is_done) {
+                        markForumUiCompleted(data.completion);
+                    }
+                    if (data.completion && data.completion.newlyCompleted && data.completion.expAwarded > 0) {
+                        const tierText = data.completion.tierTitle ? ` (${data.completion.tierTitle})` : '';
+                        showToast(`Reply posted & Forum Completed! +${data.completion.expAwarded} EXP${tierText} 🎉`, 'success');
+                    } else {
+                        showToast('Reply posted successfully!', 'success');
+                    }
                 } else {
                     if (data.isClosed) {
                         showToast(data.error || 'Discussion thread is closed.', 'warning');
@@ -3199,12 +3190,20 @@
                 if (data.success) {
                     clearTopicDraft();
                     forceCloseNewTopicModal();
-                    showToast('Discussion topic published successfully! 🎉', 'success');
+                    if (data.completion && data.completion.is_done) {
+                        markForumUiCompleted(data.completion);
+                    }
+                    if (data.completion && data.completion.newlyCompleted && data.completion.expAwarded > 0) {
+                        const tierText = data.completion.tierTitle ? ` (${data.completion.tierTitle})` : '';
+                        showToast(`Discussion published & Forum Completed! +${data.completion.expAwarded} EXP${tierText} 🎉`, 'success');
+                    } else {
+                        showToast('Discussion topic published successfully! 🎉', 'success');
+                    }
 
                     // Refresh table list
                     setTimeout(() => {
                         window.location.reload();
-                    }, 800);
+                    }, 1000);
                 } else {
                     if (data.isClosed) {
                         clearTopicDraft();
