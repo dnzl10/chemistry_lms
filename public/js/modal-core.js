@@ -212,10 +212,19 @@
     document.addEventListener('keydown', function (event) {
         // 1. ESCAPE KEY CLOSE
         if (event.key === 'Escape' || event.key === 'Esc') {
-            const notifPanel = document.getElementById('notification-panel');
             if (modalStack.length === 0) {
-                if (notifPanel && !notifPanel.classList.contains('translate-x-full')) {
+                const sharedNotifPanel = document.getElementById('notifPanel');
+                if (sharedNotifPanel && !sharedNotifPanel.classList.contains('translate-x-full')) {
+                    if (typeof toggleNotifPanel === 'function') {
+                        event.preventDefault();
+                        toggleNotifPanel();
+                    }
+                    return;
+                }
+                const legacyNotifPanel = document.getElementById('notification-panel');
+                if (legacyNotifPanel && !legacyNotifPanel.classList.contains('translate-x-full')) {
                     if (typeof toggleNotifications === 'function') {
+                        event.preventDefault();
                         toggleNotifications();
                     }
                 }

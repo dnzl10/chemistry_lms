@@ -7,6 +7,8 @@
 (function() {
     'use strict';
 
+    if (window.SoundManager) return;
+
     const STORAGE_FOCUS = 'elementa_focus_mode';
     const STORAGE_PACK  = 'elementa_sound_pack';
 

@@ -125,7 +125,7 @@
                     </a>
 
                     <!-- Notification Button with keyboard-accessible tooltip -->
-                    <button type="button" onclick="toggleNotifications()" aria-label="View notifications" class="relative group p-2 hover:bg-slate-100 rounded-full transition focus-visible:ring-2 focus-visible:ring-indigo-500">
+                    <button type="button" onclick="toggleNotifPanel()" aria-label="View notifications" class="relative group p-2 hover:bg-slate-100 rounded-full transition focus-visible:ring-2 focus-visible:ring-indigo-500">
                         <i class="far fa-bell text-xl text-slate-700"></i>
                         
                         <span class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-black leading-none rounded-full border-2 border-white shadow-sm flex items-center justify-center notif-badge hidden" aria-hidden="true">
@@ -1156,42 +1156,6 @@
                 </footer>
             </div>
         </main>
-    </div>
-
-    <!-- Notification Overlay & Sliding Drawer -->
-    <div id="notification-overlay" 
-         onclick="toggleNotifications()" 
-         class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] hidden transition-opacity duration-300 opacity-0">
-    </div>
-
-    <div id="notification-panel" 
-         class="fixed top-0 right-0 h-screen w-80 md:w-96 bg-white shadow-2xl z-[70] transform translate-x-full transition-transform duration-300 ease-in-out border-l border-slate-200 flex flex-col"
-         role="dialog"
-         aria-label="Notifications Panel">
-        
-        <div class="p-5 border-b flex justify-between items-center bg-blue-600 text-white flex-shrink-0">
-            <div>
-                <h2 class="text-lg font-bold flex items-center gap-2">
-                    <i class="far fa-bell"></i> Notifications
-                </h2>
-                <p id="notifSubtitle" class="text-xs text-blue-100 font-medium">Activity updates</p>
-            </div>
-            <div class="flex items-center gap-2">
-                <button onclick="NotificationHub.markAllRead('notification-list')" aria-label="Mark all notifications as read" title="Mark all as read" class="hover:bg-blue-700 text-blue-100 hover:text-white p-2 rounded-lg transition text-xs font-bold flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-white">
-                    <i class="fas fa-check-double text-sm"></i>
-                </button>
-                <button onclick="toggleNotifications()" aria-label="Close notifications panel" class="hover:bg-blue-700 p-2 rounded-lg transition focus-visible:ring-2 focus-visible:ring-white">
-                    <i class="fas fa-times text-xl"></i>
-                </button>
-            </div>
-        </div>
-
-        <div class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50 no-scrollbar" id="notification-list">
-            <div id="notification-loader" class="flex flex-col items-center justify-center h-full text-slate-500">
-                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-2"></div>
-                <p class="text-xs font-bold uppercase tracking-wider">Loading Updates...</p>
-            </div>
-        </div>
     </div>
 
     <!-- Web Assessment Under Construction Modal (Replaces native browser alert) -->
@@ -2745,26 +2709,6 @@
             });
         }
 
-        function toggleNotifications() {
-            const panel = document.getElementById('notification-panel');
-            const overlay = document.getElementById('notification-overlay');
-
-            if (!panel || !overlay) return;
-
-            if (panel.classList.contains('translate-x-full')) {
-                panel.classList.remove('translate-x-full');
-                overlay.classList.remove('hidden');
-                setTimeout(() => overlay.classList.add('opacity-100'), 10);
-                if (window.NotificationHub) {
-                    NotificationHub.loadNotifications('notification-list', false);
-                }
-            } else {
-                panel.classList.add('translate-x-full');
-                overlay.classList.remove('opacity-100');
-                setTimeout(() => overlay.classList.add('hidden'), 300);
-            }
-        }
-
         function formatTimeAgo(dateString) {
             if (!dateString) return '';
             const now = new Date();
@@ -3414,11 +3358,10 @@
 
     <!-- Universal Modal Controller Script -->
     <script src="/js/modal-core.js"></script>
-    <script src="/js/soundManager.js"></script>
 
     <!-- Enterprise Submission Receipt Modal & Diagnostics -->
     <%- include('partials/submission_receipt_modal') %>
     <script src="/js/presubmission-diagnostic.js"></script>
-    <script src="/js/notificationHub.js"></script>
+    <%- include('partials/notification-panel') %>
 </body>
 </html>

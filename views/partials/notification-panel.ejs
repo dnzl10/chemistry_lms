@@ -1,14 +1,19 @@
 <!-- =============================================
      REUSABLE NOTIFICATION PANEL PARTIAL
-     Include with: include('../partials/notification-panel')
-     Requires: `notifications` and `user` in res.locals
+     Teacher views (views/teacher/*.ejs): include('../partials/notification-panel')
+     Student views (views/*.ejs):         include('partials/notification-panel')
+     Optional SSR data: `notifications` and `user` in res.locals
 ============================================= -->
 
 <!-- Notification Bell (drop this wherever you need the bell icon) -->
 <!-- NOTE: The bell itself stays in each page's header. This partial is the PANEL + BACKDROP + SCRIPT only. -->
 
 <!-- Panel -->
-<div id="notifPanel" class="fixed top-0 right-0 h-full w-full max-w-sm z-[200] translate-x-full transition-transform duration-300 ease-in-out flex flex-col"
+<div id="notifPanel"
+     role="dialog"
+     aria-modal="true"
+     aria-label="Notifications Panel"
+     class="fixed top-0 right-0 h-full w-full max-w-sm z-[200] translate-x-full transition-transform duration-300 ease-in-out flex flex-col"
      style="background: linear-gradient(180deg, #0d1a2e 0%, #0f1f38 100%); box-shadow: -8px 0 40px rgba(6,182,212,0.15);">
 
     <div class="flex items-center justify-between px-6 py-5 border-b border-white/10 flex-shrink-0">
@@ -27,13 +32,21 @@
                     onclick="toggleNotifSettings()" 
                     title="Notification Settings & Sound" 
                     aria-label="Notification Settings & Sound" 
-                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-cyan-500/20 text-indigo-300 hover:text-cyan-300 transition text-xs">
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-cyan-500/20 text-indigo-300 hover:text-cyan-300 transition text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 <i class="fas fa-cog text-sm"></i>
             </button>
-            <button onclick="if(window.NotificationHub) NotificationHub.markAllRead('notifPanelList', true)" title="Mark all as read" class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-cyan-500/20 text-cyan-300 transition text-xs">
+            <button type="button"
+                    onclick="if(window.NotificationHub) NotificationHub.markAllRead('notifPanelList', true)"
+                    title="Mark all as read"
+                    aria-label="Mark all notifications as read"
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-cyan-500/20 text-cyan-300 transition text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 <i class="fas fa-check-double"></i>
             </button>
-            <button onclick="toggleNotifPanel()" class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-rose-500/20 text-indigo-300 hover:text-rose-400 transition">
+            <button type="button"
+                    onclick="toggleNotifPanel()"
+                    title="Close notifications panel"
+                    aria-label="Close notifications panel"
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-rose-500/20 text-indigo-300 hover:text-rose-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
                 <i class="fas fa-times text-sm"></i>
             </button>
         </div>
@@ -212,5 +225,25 @@
                 window.NotificationHub.loadNotifications('notifPanelList', true);
             }
         }
+    }
+
+    // Backward-compatible alias for legacy student bell triggers
+    window.toggleNotifications = toggleNotifPanel;
+
+    // Self-contained Escape-to-close handler (coordinated with ModalManager if loaded)
+    if (!window._notifPanelEscBound) {
+        window._notifPanelEscBound = true;
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' && event.key !== 'Esc') return;
+            if (event.defaultPrevented) return;
+            if (window.ModalManager && typeof window.ModalManager.hasOpenModal === 'function' && window.ModalManager.hasOpenModal()) {
+                return;
+            }
+            const panel = document.getElementById('notifPanel');
+            if (panel && !panel.classList.contains('translate-x-full')) {
+                event.preventDefault();
+                toggleNotifPanel();
+            }
+        });
     }
 </script>
