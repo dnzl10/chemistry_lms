@@ -1127,6 +1127,10 @@
                                     if (topic.postTest) allTopicAssessmentItems.push({ type: 'postTest', data: topic.postTest });
                                     if (topic.competitive) allTopicAssessmentItems.push({ type: 'competitive', data: topic.competitive });
                                     (topic.otherAssessments || []).forEach(ass => allTopicAssessmentItems.push({ type: 'other', data: ass }));
+                                    allTopicAssessmentItems.sort((a, b) => {
+                                        const diff = new Date(b.data.created_at || 0).getTime() - new Date(a.data.created_at || 0).getTime();
+                                        return diff !== 0 ? diff : (Number(b.data.assessment_id) || 0) - (Number(a.data.assessment_id) || 0);
+                                    });
                                     const hasAnyAssessments = allTopicAssessmentItems.length > 0;
                                     %>
 
@@ -1727,7 +1731,14 @@
 
                                 <%# ── Links ── %>
                                 <div id="<%= tabId %>-links" class="tab-panel hidden">
-                                    <% const linkMaterials = (topic.materials || []).filter(m => m.material_type === 'link'); %>
+                                    <%
+                                        const linkMaterials = (topic.materials || [])
+                                            .filter(m => m.material_type === 'link')
+                                            .sort((a, b) => {
+                                                const diff = new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+                                                return diff !== 0 ? diff : (Number(b.material_id) || 0) - (Number(a.material_id) || 0);
+                                            });
+                                    %>
                                     <% if (linkMaterials.length > 0) { %>
                                     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                                         <% linkMaterials.forEach((mat, linkIdx) => {
@@ -1797,7 +1808,10 @@
                                     <% 
                                         const fileMaterials = (topic.materials || [])
                                             .filter(m => m.material_type !== 'link')
-                                            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+                                            .sort((a, b) => {
+                                                const diff = new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+                                                return diff !== 0 ? diff : (Number(b.material_id) || 0) - (Number(a.material_id) || 0);
+                                            });
                                     %>
                                     <% if (fileMaterials.length > 0) { %>
                                     <div class="space-y-3">

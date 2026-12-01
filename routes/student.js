@@ -2585,7 +2585,7 @@ router.get('/subjects/open/:id', async (req, res) => {
             ORDER BY topic_id ASC
         `, [subjectId]);
 
-        // 4. GET MATERIALS (Strictly Current SY)
+        // 4. GET MATERIALS (Strictly Current SY, newest-first)
         const [materialsRaw] = await db.query(`
             SELECT lm.*
             FROM learning_materials lm
@@ -2593,9 +2593,10 @@ router.get('/subjects/open/:id', async (req, res) => {
             JOIN quarters q ON t.quarter_id = q.quarter_id
             WHERE q.subject_id = ?
               AND lm.sy_id = ?
+            ORDER BY lm.created_at DESC, lm.material_id DESC
         `, [subjectId, studentSyId]);
 
-        // 5. GET ASSESSMENTS (Strictly Current SY + Class & Audience Scope)
+        // 5. GET ASSESSMENTS (Strictly Current SY + Class & Audience Scope, newest-first)
         const [assessmentsRaw] = await db.query(`
             SELECT a.*
             FROM assessments a
@@ -2614,7 +2615,7 @@ router.get('/subjects/open/:id', async (req, res) => {
                       SELECT 1 FROM assignment_audiences aa WHERE aa.assessment_id = a.assessment_id AND aa.student_id = ?
                   ))
               )))
-            ORDER BY a.due_date ASC
+            ORDER BY a.created_at DESC, a.assessment_id DESC
         `, [subjectId, studentSyId, enrolledClassId, enrolledClassId, studentId]);
 
         // 6. GET ANNOUNCEMENTS (Strictly Current SY + Enrolled Class/Subject)
@@ -2643,7 +2644,7 @@ router.get('/subjects/open/:id', async (req, res) => {
             WHERE f.sy_id = ?
               AND (f.subject_id = ? OR q.subject_id = ?)
               AND (f.class_id IS NULL OR f.class_id = ?)
-            ORDER BY f.is_pinned DESC, f.created_at DESC
+            ORDER BY f.is_pinned DESC, f.created_at DESC, f.forum_id DESC
         `, [studentSyId, subjectId, subjectId, enrolledClassId]);
 
         // 8. STUDENT COMPLETED TASKS (Strictly Current SY)
