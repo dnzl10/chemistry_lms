@@ -7463,13 +7463,12 @@ function appendAnnouncementRow(ann) {
         tableWrapper.style.display = 'block';
     }
 
-    const rowCount = tbody.querySelectorAll('tr').length;
     const tempDiv = document.createElement('tbody');
-    tempDiv.innerHTML = buildAnnouncementRowHtml(ann, rowCount + 1);
+    tempDiv.innerHTML = buildAnnouncementRowHtml(ann, 1);
     const newRow = tempDiv.firstElementChild;
     if (newRow) {
         newRow.classList.add('bg-emerald-50/80', 'transition-colors', 'duration-500');
-        tbody.appendChild(newRow);
+        tbody.prepend(newRow);
         setTimeout(() => newRow.classList.remove('bg-emerald-50/80'), 1500);
     }
     renumberAnnouncementRows();
