@@ -5998,7 +5998,12 @@ router.get('/api/class-roster/:classId', isTeacher, async (req, res) => {
                      esg.student_id,
                      esg.points_earned AS score_obtained,
                      esg.points_possible AS total_items,
-                     esg.points_earned AS exp_gained,
+                     COALESCE(
+                         NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                                 WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                                 ORDER BY ss.score_id DESC LIMIT 1), 0),
+                         ROUND(COALESCE(esg.points_earned, 0) * 100)
+                     ) AS exp_gained,
                      esg.started_at AS date_recorded,
                      COALESCE(a.assessment_name, CONCAT('Level ', esg.assessment_number, ': ', esg.level_topic)) AS assessment_name,
                      COALESCE(a.assessment_type, esg.play_mode) AS assessment_type
@@ -6133,7 +6138,12 @@ async function handleGetStudentDetailedScores(req, res) {
             SELECT esg.session_id, esg.assessment_id, esg.level_topic, esg.play_mode,
                    esg.correct_answers AS score_obtained,
                    esg.points_possible AS total_items,
-                   esg.points_earned AS exp_gained,
+                   COALESCE(
+                       NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                               WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                               ORDER BY ss.score_id DESC LIMIT 1), 0),
+                       ROUND(COALESCE(esg.points_earned, 0) * 100)
+                   ) AS exp_gained,
                    esg.grade_percent,
                    esg.started_at AS submitted_at,
                    'arcade' AS source
@@ -10438,8 +10448,6 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
             // Fetch EXP and grade stats for both players (strictly Current SY)
             const [p1ScoreRows] = await db.query('SELECT exp_gained, total_possible_score FROM student_scores WHERE assessment_id = ? AND student_id = ? ORDER BY score_id DESC LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p1]);
             const [p2ScoreRows] = await db.query('SELECT exp_gained, total_possible_score FROM student_scores WHERE assessment_id = ? AND student_id = ? ORDER BY score_id DESC LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p2]);
-            const p1Exp = p1ScoreRows.length ? p1ScoreRows[0].exp_gained : 300;
-            const p2Exp = p2ScoreRows.length ? p2ScoreRows[0].exp_gained : 300;
 
             const [p1GradeRows] = await db.query('SELECT * FROM elementa_student_grades WHERE session_id = ? AND student_id = ? AND sy_id = ? LIMIT 1', [attemptId, vsSess.student_id_p1, currentSyId]);
             const [p2GradeRows] = await db.query('SELECT * FROM elementa_student_grades WHERE session_id = ? AND student_id = ? AND sy_id = ? LIMIT 1', [attemptId, vsSess.student_id_p2, currentSyId]);
@@ -10448,6 +10456,12 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
 
             const p1Score = vsSess.final_score_p1 !== null ? vsSess.final_score_p1 : (p1Grade.points_earned || 0);
             const p2Score = vsSess.final_score_p2 !== null ? vsSess.final_score_p2 : (p2Grade.points_earned || 0);
+            const p1Exp = (p1ScoreRows.length && Number(p1ScoreRows[0].exp_gained) > 0)
+                ? Number(p1ScoreRows[0].exp_gained)
+                : Math.round((Number(p1Score) || 0) * 100);
+            const p2Exp = (p2ScoreRows.length && Number(p2ScoreRows[0].exp_gained) > 0)
+                ? Number(p2ScoreRows[0].exp_gained)
+                : Math.round((Number(p2Score) || 0) * 100);
             const totalItems = Math.max(
                 Number(p1ScoreRows[0]?.total_possible_score) || 0,
                 Number(p2ScoreRows[0]?.total_possible_score) || 0,
@@ -10529,7 +10543,13 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
                 SELECT
                     esg.session_id AS score_id, esg.student_id, esg.assessment_id,
                     esg.points_earned AS score_obtained, esg.points_possible AS total_items,
-                    esg.points_earned AS exp_gained, esg.started_at AS date_recorded,
+                    COALESCE(
+                        NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                                WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                                ORDER BY ss.score_id DESC LIMIT 1), 0),
+                        ROUND(COALESCE(esg.points_earned, 0) * 100)
+                    ) AS exp_gained,
+                    esg.started_at AS date_recorded,
                     u.first_name, u.last_name,
                     u.profile_pic AS student_pic,
                     COALESCE(a.assessment_name, CONCAT('Level ', esg.assessment_number, ': ', esg.level_topic)) AS assessment_name,
@@ -11996,7 +12016,13 @@ async function computeStudentSubjectSummary(studentId, subjectId, syId = null) {
     // 3. Fetch arcade session grades for this SY
     const [arcadeScores] = await db.query(`
         SELECT esg.assessment_id, esg.correct_answers AS score_obtained,
-               esg.points_possible AS total_items, esg.points_earned AS exp_gained,
+               esg.points_possible AS total_items,
+               COALESCE(
+                   NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                           WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                           ORDER BY ss.score_id DESC LIMIT 1), 0),
+                   ROUND(COALESCE(esg.points_earned, 0) * 100)
+               ) AS exp_gained,
                esg.grade_percent, esg.started_at AS submitted_at
         FROM elementa_student_grades esg
         JOIN assessments a ON esg.assessment_id = a.assessment_id
@@ -12259,7 +12285,14 @@ async function computeClassTopicRemediation(dbConn, classId, teacherId, subjectI
         // Arcade session grades
         const [arc] = await dbConn.query(`
             SELECT esg.student_id, esg.assessment_id, esg.correct_answers AS score_obtained,
-                   esg.points_possible AS total_possible_score, esg.points_earned AS exp_gained, esg.grade_percent
+                   esg.points_possible AS total_possible_score,
+                   COALESCE(
+                       NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                               WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                               ORDER BY ss.score_id DESC LIMIT 1), 0),
+                       ROUND(COALESCE(esg.points_earned, 0) * 100)
+                   ) AS exp_gained,
+                   esg.grade_percent
             FROM elementa_student_grades esg
             JOIN assessments a ON esg.assessment_id = a.assessment_id
             WHERE esg.student_id IN (?) AND a.topic_id IN (?) AND esg.sy_id = ? AND a.sy_id = ? AND esg.run_status = 'Completed'

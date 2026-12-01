@@ -685,7 +685,7 @@ router.get('/dashboard', async (req, res) => {
                             10
                         ) AS total_possible_score,
                         COALESCE(a.total_items, 10) AS total_items,
-                        MAX(CASE WHEN egs.student_id_p1 = ? THEN ROUND(COALESCE(egs.final_score_p1, 0) * 10) ELSE ROUND(COALESCE(egs.final_score_p2, 0) * 10) END) AS exp_gained,
+                        MAX(CASE WHEN egs.student_id_p1 = ? THEN ROUND(COALESCE(egs.final_score_p1, 0) * 100) ELSE ROUND(COALESCE(egs.final_score_p2, 0) * 100) END) AS exp_gained,
                         NULL AS feedback,
                         MAX(egs.started_at) AS date_recorded,
                         MAX(egs.ended_at) AS submitted_at,

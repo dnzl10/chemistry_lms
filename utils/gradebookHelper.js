@@ -392,7 +392,14 @@ async function computeClassGradebookData(conn, classId, teacherId, options = {})
 
             const [arc] = await dbConn.query(`
                 SELECT esg.student_id, esg.assessment_id, esg.correct_answers AS score_obtained,
-                       esg.points_possible AS total_possible_score, esg.points_earned AS exp_gained, esg.grade_percent
+                       esg.points_possible AS total_possible_score,
+                       COALESCE(
+                           NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                                   WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                                   ORDER BY ss.score_id DESC LIMIT 1), 0),
+                           ROUND(COALESCE(esg.points_earned, 0) * 100)
+                       ) AS exp_gained,
+                       esg.grade_percent
                 FROM elementa_student_grades esg
                 WHERE esg.student_id IN (?) AND esg.assessment_id IN (?) AND esg.class_id = ? AND (? IS NULL OR esg.sy_id = ?) AND esg.run_status = 'Completed'
             `, [studentIds, taskIds, curClassId, curSyId, curSyId]);
@@ -1204,7 +1211,13 @@ async function computeStudentGranularDossier(dbConn, studentId, classId = null, 
 
             const [arcScores] = await dbConn.query(`
                 SELECT esg.assessment_id, esg.correct_answers AS score_obtained,
-                       esg.points_possible AS total_items, esg.points_earned AS exp_gained,
+                       esg.points_possible AS total_items,
+                       COALESCE(
+                           NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                                   WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                                   ORDER BY ss.score_id DESC LIMIT 1), 0),
+                           ROUND(COALESCE(esg.points_earned, 0) * 100)
+                       ) AS exp_gained,
                        esg.grade_percent, esg.started_at
                 FROM elementa_student_grades esg
                 WHERE esg.student_id = ? AND esg.assessment_id IN (?) AND esg.run_status = 'Completed'
@@ -1837,7 +1850,14 @@ async function computeStudentSubjectFinalGrade(dbConn, studentId, subjectId, opt
 
         const [arcadeScores] = await dbConn.query(`
             SELECT esg.assessment_id, esg.correct_answers AS score_obtained,
-                   esg.points_possible AS total_possible_score, esg.points_earned AS exp_gained, esg.grade_percent
+                   esg.points_possible AS total_possible_score,
+                   COALESCE(
+                       NULLIF((SELECT ss.exp_gained FROM student_scores ss
+                               WHERE ss.assessment_id = esg.assessment_id AND ss.student_id = esg.student_id
+                               ORDER BY ss.score_id DESC LIMIT 1), 0),
+                       ROUND(COALESCE(esg.points_earned, 0) * 100)
+                   ) AS exp_gained,
+                   esg.grade_percent
             FROM elementa_student_grades esg
             WHERE esg.student_id = ? AND esg.assessment_id IN (?) AND (? IS NULL OR esg.sy_id = ?) AND esg.run_status = 'Completed'
         `, [sid, taskIds, curSyId, curSyId]);
