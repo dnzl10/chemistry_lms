@@ -327,7 +327,22 @@ async function fetchConsolidatedTeacherActivities(teacherId, currentSyId, limit 
                 NULL AS p2_score,
                 NULL AS p2_exp,
                 NULL AS winner,
-                ss.total_items,
+                GREATEST(
+                    COALESCE(
+                        NULLIF(ss.total_possible_score, 0),
+                        NULLIF(ss.total_items, 0),
+                        NULLIF(a.total_items, 0),
+                        1
+                    ),
+                    COALESCE(
+                        (SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                         FROM elementa_assessment_questions eaq
+                         LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                         WHERE eaq.assessment_id = ss.assessment_id),
+                        0
+                    ),
+                    COALESCE(ss.score_obtained, 0)
+                ) AS total_items,
                 ss.assessment_id,
                 COALESCE(a.assessment_name, 'Assessment') AS assessment_name,
                 COALESCE(t.topic_name, 'General Chemistry') AS topic_name,
@@ -394,7 +409,26 @@ async function fetchConsolidatedTeacherActivities(teacherId, currentSyId, limit 
                     WHEN egs.final_score_p2 > egs.final_score_p1 THEN 'P2'
                     ELSE 'Tie'
                 END AS winner,
-                COALESCE(a.total_items, 3) AS total_items,
+                GREATEST(
+                    COALESCE(
+                        NULLIF((SELECT MAX(ss.total_possible_score) FROM student_scores ss
+                                WHERE ss.assessment_id = egs.assessment_id AND ss.student_id IN (u1.user_id, u2.user_id)), 0),
+                        NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                FROM elementa_assessment_questions eaq
+                                LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                WHERE eaq.assessment_id = egs.assessment_id), 0),
+                        NULLIF((SELECT SUM(COALESCE(eq.points, 1))
+                                FROM elementa_customer_attempts eca
+                                JOIN elementa_level_runs elr ON eca.run_id = elr.run_id
+                                LEFT JOIN elementa_questions eq ON eca.question_id = eq.question_id
+                                WHERE elr.session_id = egs.session_id AND elr.player_number = 1), 0),
+                        a.total_items,
+                        3
+                    ),
+                    COALESCE(egs.final_score_p1, 0),
+                    COALESCE(egs.final_score_p2, 0),
+                    1
+                ) AS total_items,
                 egs.assessment_id,
                 COALESCE(a.assessment_name, CONCAT('Arcade Level ', egs.highest_level_reached)) AS assessment_name,
                 COALESCE(t.topic_name, 'Scientific Measurement') AS topic_name,
@@ -451,7 +485,24 @@ async function fetchConsolidatedTeacherActivities(teacherId, currentSyId, limit 
                 NULL AS p2_score,
                 NULL AS p2_exp,
                 NULL AS winner,
-                GREATEST(COALESCE(a.total_items, egs.highest_level_reached, 1), egs.final_score_p1) AS total_items,
+                GREATEST(
+                    COALESCE(
+                        NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                FROM elementa_assessment_questions eaq
+                                LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                WHERE eaq.assessment_id = egs.assessment_id), 0),
+                        NULLIF((SELECT SUM(COALESCE(eq.points, 1))
+                                FROM elementa_customer_attempts eca
+                                JOIN elementa_level_runs elr ON eca.run_id = elr.run_id
+                                LEFT JOIN elementa_questions eq ON eca.question_id = eq.question_id
+                                WHERE elr.session_id = egs.session_id AND (elr.player_number = 1 OR elr.player_number IS NULL)), 0),
+                        a.total_items,
+                        egs.highest_level_reached,
+                        1
+                    ),
+                    COALESCE(egs.final_score_p1, 0),
+                    1
+                ) AS total_items,
                 egs.assessment_id,
                 COALESCE(a.assessment_name, CONCAT('Arcade Level ', egs.highest_level_reached)) AS assessment_name,
                 COALESCE(t.topic_name, 'Arcade Mode') AS topic_name,
@@ -721,7 +772,22 @@ router.get('/dashboard', isTeacher, async (req, res) => {
                     -- 1. Standard Assessment Scores
                     SELECT 
                         COALESCE(ss.submitted_at, ss.date_recorded) as ts,
-                        (ss.score_obtained / NULLIF(ss.total_items, 0)) * 100 as score_pct
+                        LEAST(100, GREATEST(0,
+                            (ss.score_obtained / NULLIF(
+                                GREATEST(
+                                    COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), NULLIF(a.total_items, 0), 0),
+                                    COALESCE(
+                                        (SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                         FROM elementa_assessment_questions eaq
+                                         LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                         WHERE eaq.assessment_id = ss.assessment_id),
+                                        0
+                                    ),
+                                    COALESCE(ss.score_obtained, 0)
+                                ),
+                                0
+                            )) * 100
+                        )) as score_pct
                     FROM student_scores ss
                     JOIN assessments a ON ss.assessment_id = a.assessment_id
                     JOIN topics t ON a.topic_id = t.topic_id
@@ -729,7 +795,8 @@ router.get('/dashboard', isTeacher, async (req, res) => {
                     JOIN subjects s ON q.subject_id = s.subject_id
                     JOIN classes c ON c.subject_id = s.subject_id AND c.teacher_id = ? AND c.sy_id = ?
                     JOIN class_students cs ON cs.class_id = c.class_id AND cs.student_id = ss.student_id AND (cs.sy_id IS NULL OR cs.sy_id = c.sy_id)
-                    WHERE ss.score_obtained IS NOT NULL AND ss.total_items > 0
+                    WHERE ss.score_obtained IS NOT NULL
+                      AND COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), NULLIF(a.total_items, 0), 0) > 0
                       AND a.sy_id = ?
 
                     UNION ALL
@@ -753,9 +820,10 @@ router.get('/dashboard', isTeacher, async (req, res) => {
         const weeklyDayMap = {};
         const weeklyCountMap = {};
         (weeklyPerformanceStats || []).forEach(r => {
-            const score = (r.recent_entries > 0 && r.recent_avg_score !== null)
+            const rawScore = (r.recent_entries > 0 && r.recent_avg_score !== null)
                 ? parseFloat(r.recent_avg_score)
                 : parseFloat(r.avg_score);
+            const score = Number.isFinite(rawScore) ? Math.min(100, Math.max(0, rawScore)) : 0;
             weeklyDayMap[r.weekday_idx] = score;
             weeklyCountMap[r.weekday_idx] = parseInt(r.recent_entries > 0 ? r.recent_entries : r.total_entries, 10);
         });
@@ -17215,11 +17283,25 @@ async function fetchAssessmentTargetStudents(teacherId, assessmentId, subjectId,
         return rows;
     }
     if (condition === 'below_cutoff') {
+        const effectiveMaxPtsSql = `GREATEST(
+            COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), 0),
+            COALESCE(
+                (SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                 FROM elementa_assessment_questions eaq
+                 LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                 WHERE eaq.assessment_id = ss.assessment_id),
+                0
+            )
+        )`;
         const [rows] = await db.query(
-            `SELECT DISTINCT u.user_id, u.first_name, u.last_name, u.email, ss.score_obtained, ss.total_items
+            `SELECT DISTINCT u.user_id, u.first_name, u.last_name, u.email, ss.score_obtained,
+                    ${effectiveMaxPtsSql} AS total_items
              ${baseScope}
              JOIN student_scores ss ON ss.student_id = u.user_id AND ss.assessment_id = ?
-             WHERE u.role = 'Student' AND ss.total_items > 0 AND (ss.score_obtained / ss.total_items) < 0.75
+             WHERE u.role = 'Student'
+               AND ss.score_obtained IS NOT NULL
+               AND ${effectiveMaxPtsSql} > 0
+               AND (ss.score_obtained / ${effectiveMaxPtsSql}) < 0.75
              ORDER BY u.last_name ASC, u.first_name ASC`,
             [...baseParams, assessmentId]
         );
