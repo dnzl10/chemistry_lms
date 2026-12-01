@@ -45,6 +45,7 @@ const {
 const arcadeAnalyticsService = require('../services/arcadeAnalyticsService');
 const levelProgressionService = require('../services/levelProgressionService');
 const forumExpService = require('../services/forumExpService');
+const { recalculateProgress } = require('../services/progressService');
 const topicScheduleService = require('../services/topicScheduleService');
 const { SIMULATIONS_REGISTRY } = require('../services/simulationQuizService');
 
@@ -9716,7 +9717,8 @@ router.delete('/api/forum/reply/:replyId', isTeacher, async (req, res) => {
 
         // Allow teacher to delete any reply in their own Current SY forums
         const [replyRow] = await db.execute(`
-            SELECT fr.reply_id, fr.file_path, fr.is_locked, fr.is_endorsed, ft.teacher_id AS forum_teacher_id
+            SELECT fr.reply_id, fr.user_id, fr.topic_id AS forum_id, fr.file_path, fr.is_locked, fr.is_endorsed,
+                   ft.teacher_id AS forum_teacher_id, ft.subject_id, ft.sy_id
             FROM forum_replies fr
             JOIN forum_topics ft ON fr.topic_id = ft.forum_id
             WHERE fr.reply_id = ? AND ft.sy_id = ?`,
@@ -9727,10 +9729,41 @@ router.delete('/api/forum/reply/:replyId', isTeacher, async (req, res) => {
         if (replyRow[0].is_locked || replyRow[0].is_endorsed) {
             return res.status(403).json({ error: 'This reply is locked as an instructor-endorsed answer. Remove endorsement before deleting.' });
         }
-
-        if (!replyRow.length) return res.status(404).json({ error: 'Reply not found.' });
         if (replyRow[0].forum_teacher_id !== teacherId) {
             return res.status(403).json({ error: 'Access denied. This reply belongs to a forum you do not own.' });
+        }
+
+        const forumId = replyRow[0].forum_id;
+        const subjectId = replyRow[0].subject_id;
+        const forumSyId = replyRow[0].sy_id;
+
+        // Collect all user_ids whose replies will be removed (target reply + any cascaded descendants)
+        const [allForumReplies] = await db.execute(
+            `SELECT reply_id, parent_reply_id, user_id FROM forum_replies WHERE topic_id = ?`,
+            [forumId]
+        );
+        const childrenByParent = new Map();
+        for (const r of allForumReplies) {
+            const pKey = r.parent_reply_id != null ? Number(r.parent_reply_id) : null;
+            if (pKey !== null) {
+                if (!childrenByParent.has(pKey)) childrenByParent.set(pKey, []);
+                childrenByParent.get(pKey).push(r);
+            }
+        }
+        const affectedUserIds = new Set();
+        const queue = [Number(replyId)];
+        if (replyRow[0].user_id && Number(replyRow[0].user_id) !== Number(teacherId)) {
+            affectedUserIds.add(Number(replyRow[0].user_id));
+        }
+        while (queue.length > 0) {
+            const currId = queue.shift();
+            const children = childrenByParent.get(currId) || [];
+            for (const ch of children) {
+                if (ch.user_id && Number(ch.user_id) !== Number(teacherId)) {
+                    affectedUserIds.add(Number(ch.user_id));
+                }
+                queue.push(Number(ch.reply_id));
+            }
         }
 
         // Delete physical file if it exists
@@ -9742,7 +9775,21 @@ router.delete('/api/forum/reply/:replyId', isTeacher, async (req, res) => {
         // CASCADE delete is handled by FK constraint (parent_reply_id ON DELETE CASCADE)
         await db.execute(`DELETE FROM forum_replies WHERE reply_id = ?`, [replyId]);
 
-        res.json({ success: true });
+        // Revoke forum completion & EXP for any affected student who now has 0 remaining replies in this forum
+        let revokedStudentsCount = 0;
+        for (const uid of affectedUserIds) {
+            try {
+                const rev = await forumExpService.revokeForumCompletionIfNoReplies(db, uid, forumId);
+                if (rev && rev.revoked) {
+                    revokedStudentsCount++;
+                    await recalculateProgress(uid, subjectId, forumSyId);
+                }
+            } catch (revErr) {
+                console.warn(`⚠️ [Forum Moderation Revoke] Failed for student ${uid}:`, revErr.message);
+            }
+        }
+
+        res.json({ success: true, revokedStudentsCount });
 
     } catch (err) {
         console.error('❌ [DELETE /teacher/api/forum/reply/:replyId]', err);
