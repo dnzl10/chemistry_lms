@@ -676,7 +676,14 @@ router.get('/dashboard', async (req, res) => {
                         ? AS student_id,
                         egs.assessment_id,
                         MAX(CASE WHEN egs.student_id_p1 = ? THEN egs.final_score_p1 ELSE egs.final_score_p2 END) AS score_obtained,
-                        COALESCE(a.total_items, 10) AS total_possible_score,
+                        COALESCE(
+                            NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                    FROM elementa_assessment_questions eaq
+                                    LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                    WHERE eaq.assessment_id = egs.assessment_id), 0),
+                            a.total_items,
+                            10
+                        ) AS total_possible_score,
                         COALESCE(a.total_items, 10) AS total_items,
                         MAX(CASE WHEN egs.student_id_p1 = ? THEN ROUND(COALESCE(egs.final_score_p1, 0) * 10) ELSE ROUND(COALESCE(egs.final_score_p2, 0) * 10) END) AS exp_gained,
                         NULL AS feedback,
@@ -2901,6 +2908,28 @@ router.get('/subjects/open/:id', async (req, res) => {
     }
 });
 
+// Helper: resolve authoritative item count and max possible points for an assessment
+async function resolveAssessmentMaxPoints(assessmentId) {
+    if (!assessmentId) return { itemCount: 0, totalPoints: 0 };
+    try {
+        const [[row]] = await db.query(`
+            SELECT
+                COUNT(eaq.eaq_id) AS item_cnt,
+                COALESCE(SUM(COALESCE(eaq.custom_points, eq.points, 1)), 0) AS total_pts
+            FROM elementa_assessment_questions eaq
+            LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+            WHERE eaq.assessment_id = ?
+        `, [assessmentId]);
+        return {
+            itemCount: Number(row?.item_cnt) || 0,
+            totalPoints: Number(row?.total_pts) || 0
+        };
+    } catch (e) {
+        console.warn('[resolveAssessmentMaxPoints]', e.message);
+        return { itemCount: 0, totalPoints: 0 };
+    }
+}
+
 // GET /api/assessment-result/:id — full result data for the Analysis+Review modal
 router.get('/api/assessment-result/:id', async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
@@ -2931,6 +2960,8 @@ router.get('/api/assessment-result/:id', async (req, res) => {
         ) {
             return res.status(403).json({ error: 'Forbidden: Assessment does not belong to your Current School Year enrollment.' });
         }
+
+        const asmtPts = await resolveAssessmentMaxPoints(assessmentId);
 
         // Score record
         let [[score]] = await db.query(`
@@ -2971,13 +3002,15 @@ router.get('/api/assessment-result/:id', async (req, res) => {
             if (asmt) {
                 const isP1 = sessionRecord.student_id_p1 === studentId;
                 const finalScore = isP1 ? sessionRecord.final_score_p1 : sessionRecord.final_score_p2;
+                const resolvedItemCount = Number(asmt.total_items) || asmtPts.itemCount || 10;
+                const resolvedMaxPoints = asmtPts.totalPoints > 0 ? asmtPts.totalPoints : resolvedItemCount;
                 score = {
                     score_id: sessionRecord.session_id,
                     assessment_id: asmt.assessment_id,
                     student_id: studentId,
                     score_obtained: finalScore != null ? finalScore : 0,
-                    total_possible_score: asmt.total_items || 10,
-                    total_items: asmt.total_items || 10,
+                    total_possible_score: resolvedMaxPoints,
+                    total_items: resolvedItemCount,
                     exp_gained: Math.round((finalScore || 0) * 100),
                     assessment_name: asmt.assessment_name,
                     assessment_type: asmt.assessment_type || 'Arcade Assessment',
@@ -2988,6 +3021,12 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                     subject_id: asmt.subject_id
                 };
             }
+        }
+
+        if (score && (!Number(score.total_possible_score) || Number(score.total_possible_score) <= 0)) {
+            score.total_possible_score = asmtPts.totalPoints > 0
+                ? asmtPts.totalPoints
+                : (Number(score.total_items) || asmtPts.itemCount || 10);
         }
 
         if (score && (score.exp_gained == null || score.exp_gained === 0) && score.score_obtained > 0) {
@@ -3044,6 +3083,13 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                         COALESCE(eq.difficulty, 'Standard') AS difficulty,
                         COALESCE(ca.time_given_s, eq.time_limit_s, 90) AS time_limit_s,
                         COALESCE(eq.points, 1) AS points,
+                        COALESCE(
+                            (SELECT eaq.custom_points FROM elementa_assessment_questions eaq
+                             WHERE eaq.assessment_id = ? AND eaq.question_id = ca.question_id
+                             ORDER BY eaq.sort_order ASC LIMIT 1),
+                            eq.points,
+                            1
+                        ) AS max_points,
                         rm.rem_id AS remediation_id,
                         rm.advice_text,
                         rm.link_url,
@@ -3056,7 +3102,7 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                     LEFT JOIN learning_materials lm ON lm.material_id = rm.material_id
                     WHERE lr.session_id = ? AND (lr.player_number = ? OR lr.player_number IS NULL)
                     ORDER BY ca.attempt_id ASC
-                `, [sessionRecord.session_id, playerNum]);
+                `, [assessmentId, sessionRecord.session_id, playerNum]);
             }
 
             if (!caRows || caRows.length === 0) {
@@ -3087,6 +3133,13 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                         COALESCE(eq.difficulty, 'Standard') AS difficulty,
                         COALESCE(ca.time_given_s, eq.time_limit_s, 90) AS time_limit_s,
                         COALESCE(eq.points, 1) AS points,
+                        COALESCE(
+                            (SELECT eaq.custom_points FROM elementa_assessment_questions eaq
+                             WHERE eaq.assessment_id = egs.assessment_id AND eaq.question_id = ca.question_id
+                             ORDER BY eaq.sort_order ASC LIMIT 1),
+                            eq.points,
+                            1
+                        ) AS max_points,
                         rm.rem_id AS remediation_id,
                         rm.advice_text,
                         rm.link_url,
@@ -3111,6 +3164,13 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                            COALESCE(egr.question_asked, eq.prompt) AS prompt,
                            COALESCE(egr.question_asked, eq.prompt) AS question_text,
                            eq.difficulty, eq.topic, eq.steps_json, eq.points,
+                           COALESCE(
+                               (SELECT eaq.custom_points FROM elementa_assessment_questions eaq
+                                WHERE eaq.assessment_id = egr.assessment_id AND eaq.question_id = egr.question_id
+                                ORDER BY eaq.sort_order ASC LIMIT 1),
+                               eq.points,
+                               1
+                           ) AS max_points,
                            rm.advice_text, rm.link_url, lm.title AS material_title, lm.file_path_or_url AS material_path
                     FROM elementa_grade_responses egr
                     LEFT JOIN elementa_questions eq ON egr.question_id = eq.question_id
@@ -3123,11 +3183,26 @@ router.get('/api/assessment-result/:id', async (req, res) => {
             }
 
             if (arcadeAttempts.length > 0 && score) {
-                score.total_items = arcadeAttempts.length;
-                score.total_possible_score = arcadeAttempts.length;
+                score.total_items = asmtPts.itemCount > 0
+                    ? Math.max(asmtPts.itemCount, arcadeAttempts.length)
+                    : (Number(score.total_items) > 0 ? Math.max(Number(score.total_items), arcadeAttempts.length) : arcadeAttempts.length);
+
+                const attemptsMaxPoints = arcadeAttempts.reduce(
+                    (sum, a) => sum + (Number(a.max_points ?? a.points) || 1),
+                    0
+                );
+                const existingMax = Number(score.total_possible_score) || 0;
+                const authoritativeMaxPoints = asmtPts.totalPoints > 0
+                    ? asmtPts.totalPoints
+                    : (attemptsMaxPoints > 0 ? attemptsMaxPoints : (existingMax > 0 ? existingMax : arcadeAttempts.length));
+
                 if (score.score_obtained == null) {
-                    score.score_obtained = arcadeAttempts.reduce((sum, a) => sum + (Number(a.points_awarded) || (a.is_correct ? 1 : 0)), 0);
+                    score.score_obtained = arcadeAttempts.reduce(
+                        (sum, a) => sum + (Number(a.points_awarded) || (a.is_correct ? (Number(a.max_points ?? a.points) || 1) : 0)),
+                        0
+                    );
                 }
+                score.total_possible_score = Math.max(authoritativeMaxPoints, Number(score.score_obtained) || 0);
             }
         } catch (e) { console.error('Error fetching arcade attempts:', e); }
 
@@ -3148,6 +3223,7 @@ router.get('/api/assessment-result/:id', async (req, res) => {
                     COALESCE(ca.player_answer, egr.student_answer, '') AS student_answer,
                     COALESCE(ca.is_correct, egr.is_correct, 0) AS is_correct,
                     COALESCE(ca.points_awarded, egr.points_awarded, 0) AS points_awarded,
+                    COALESCE(eaq.custom_points, eq.points, 1) AS max_points,
                     CASE 
                         WHEN ca.response_time_s IS NOT NULL THEN ROUND(ca.response_time_s * 1000)
                         WHEN egr.response_time_s IS NOT NULL THEN ROUND(egr.response_time_s * 1000)
@@ -4443,7 +4519,15 @@ router.get('/leaderboards', async (req, res) => {
         const [studentSessions] = currentSyId ? await db.query(`
             SELECT gs.session_id, gs.assessment_id, gs.student_id_p1, gs.student_id_p2,
                    gs.final_score_p1, gs.final_score_p2, gs.total_duration_s,
-                   a.topic_id, a.total_items, a.assessment_name
+                   a.topic_id, a.total_items, a.assessment_name,
+                   COALESCE(
+                       NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                               FROM elementa_assessment_questions eaq
+                               LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                               WHERE eaq.assessment_id = gs.assessment_id), 0),
+                       a.total_items,
+                       10
+                   ) AS total_possible_score
             FROM elementa_game_sessions gs
             LEFT JOIN assessments a ON gs.assessment_id = a.assessment_id
             WHERE gs.sy_id = ?
@@ -4473,7 +4557,7 @@ router.get('/leaderboards', async (req, res) => {
                 for (const s of topicSessions) {
                     if (!s.assessment_id) continue;
                     const myScore = s.student_id_p1 === studentId ? (s.final_score_p1 || 0) : (s.final_score_p2 || 0);
-                    const maxScore = s.total_items || 10;
+                    const maxScore = Number(s.total_possible_score) || Number(s.total_items) || 10;
                     // Strict clamp: score cannot exceed maxScore
                     const clampedScore = Math.min(myScore, maxScore);
                     const dur = s.total_duration_s || 0;
@@ -4482,6 +4566,7 @@ router.get('/leaderboards', async (req, res) => {
                         assessMap.set(s.assessment_id, { bestScore: clampedScore, maxScore, duration: dur });
                     } else {
                         const prev = assessMap.get(s.assessment_id);
+                        prev.maxScore = Math.max(prev.maxScore, maxScore);
                         if (clampedScore > prev.bestScore) prev.bestScore = clampedScore;
                         prev.duration = Math.max(prev.duration, dur);
                     }
@@ -4491,13 +4576,14 @@ router.get('/leaderboards', async (req, res) => {
                 for (const sc of topicScores) {
                     if (!sc.assessment_id) continue;
                     const rawScore = sc.score_obtained || 0;
-                    const max = sc.total_items || sc.total_possible_score || 10;
+                    const max = Number(sc.total_possible_score) || Number(sc.total_items) || 10;
                     const clampedScore = Math.min(rawScore, max);
 
                     if (!assessMap.has(sc.assessment_id)) {
                         assessMap.set(sc.assessment_id, { bestScore: clampedScore, maxScore: max, duration: 0 });
                     } else {
                         const prev = assessMap.get(sc.assessment_id);
+                        prev.maxScore = Math.max(prev.maxScore, max);
                         if (clampedScore > prev.bestScore) prev.bestScore = clampedScore;
                     }
                 }
@@ -4511,7 +4597,7 @@ router.get('/leaderboards', async (req, res) => {
                 } else {
                     for (const s of topicSessions) {
                         const myScore = s.student_id_p1 === studentId ? (s.final_score_p1 || 0) : (s.final_score_p2 || 0);
-                        const max = s.total_items || 10;
+                        const max = Number(s.total_possible_score) || Number(s.total_items) || 10;
                         totalGainedScore = Math.max(totalGainedScore, Math.min(myScore, max));
                         totalItems = Math.max(totalItems, max);
                         durationSeconds = Math.max(durationSeconds, s.total_duration_s || 0);
@@ -6905,7 +6991,7 @@ router.post('/arcade/submit-results', async (req, res) => {
                     priority: 'normal',
                     eventType: 'arcade_assessment_completed',
                     title: `Assessment Completed: ${cRow.assessment_name}`,
-                    message: `${studentName} completed '${cRow.assessment_name}' with a score of ${cleanScore}/${cleanTotal || cRow.total_items || 10}.`,
+                    message: `${studentName} completed '${cRow.assessment_name}' with a score of ${cleanScore}/${cleanPossible || cleanTotal || cRow.total_items || 10}.`,
                     targetUrl: `/teacher/analysis/${newScoreId}`,
                     metadata: { scoreId: newScoreId, assessmentId: cleanAsmId, studentId: cleanUserId }
                 });

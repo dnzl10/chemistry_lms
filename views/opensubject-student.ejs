@@ -3306,7 +3306,7 @@
             const { score, questions, arcadeAttempts, dualMatch } = await res.json();
 
             // Header meta
-            const totalItemsCount = score.total_items || score.total_possible_score || (arcadeAttempts ? arcadeAttempts.length : (questions ? questions.length : '—'));
+            const totalItemsCount = score.total_items || (arcadeAttempts && arcadeAttempts.length > 0 ? arcadeAttempts.length : (questions && questions.length > 0 ? questions.length : (score.total_possible_score || '—')));
             document.getElementById('armTitle').textContent = score.assessment_name;
             if (dualMatch && dualMatch.isDual) {
                 const outcomeLabel = dualMatch.outcome === 'VICTORY' ? '🏆 VICTORY' : (dualMatch.outcome === 'DEFEAT' ? '🥈 RUNNER-UP' : '🤝 DRAW');
@@ -3330,10 +3330,17 @@
             }
 
             // Score stats
-            const pct = score.total_possible_score > 0
-                ? Math.round((score.score_obtained / score.total_possible_score) * 100) : 0;
+            const computedMaxPoints = (questions && questions.length > 0)
+                ? questions.reduce((sum, q) => sum + (Number(q.max_points ?? q.points) || 1), 0)
+                : ((arcadeAttempts && arcadeAttempts.length > 0)
+                    ? arcadeAttempts.reduce((sum, a) => sum + (Number(a.max_points ?? a.points) || 1), 0)
+                    : 0);
+            const maxPossibleScore = Number(score.total_possible_score) || computedMaxPoints || Number(score.total_items) || 0;
+            const scoreObtained = Number(score.score_obtained) || 0;
+            const pct = maxPossibleScore > 0
+                ? Math.min(100, Math.max(0, Math.round((scoreObtained / maxPossibleScore) * 100))) : 0;
             document.getElementById('armScorePct').textContent = pct + '%';
-            document.getElementById('armScoreVal').textContent  = `${score.score_obtained}/${score.total_possible_score}`;
+            document.getElementById('armScoreVal').textContent  = `${scoreObtained}/${maxPossibleScore}`;
             document.getElementById('armExpVal').textContent    = '+' + (score.exp_gained || 0) + ' EXP';
             document.getElementById('armItemsVal').textContent  = totalItemsCount;
             document.getElementById('armTimerVal').textContent  =
@@ -3498,9 +3505,10 @@
     function drawArmPie(pct) {
         const canvas = document.getElementById('armPieChart');
         const ctx = canvas.getContext('2d');
+        const safePct = Math.min(100, Math.max(0, Number(pct) || 0));
         const cx = 55, cy = 55, r = 46, lineW = 10;
         const startAngle = -Math.PI / 2;
-        const fillAngle = startAngle + (pct / 100) * 2 * Math.PI;
+        const fillAngle = startAngle + (safePct / 100) * 2 * Math.PI;
 
         ctx.clearRect(0, 0, 110, 110);
 
@@ -3510,7 +3518,7 @@
         ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = lineW; ctx.stroke();
 
         // Fill
-        const color = pct >= 75 ? '#22c55e' : pct >= 50 ? '#f59e0b' : '#ef4444';
+        const color = safePct >= 75 ? '#22c55e' : safePct >= 50 ? '#f59e0b' : '#ef4444';
         ctx.beginPath();
         ctx.arc(cx, cy, r, startAngle, fillAngle);
         ctx.strokeStyle = color; ctx.lineWidth = lineW;
@@ -3650,6 +3658,9 @@
                     <p style="font-size:13px;font-weight:500;color:#334155;line-height:1.5;margin:0;">${explanationText}</p>
                 </div>` : '';
 
+            const qMaxPts = Number(q.max_points ?? q.points) || 1;
+            const qEarnedPts = isCorrect ? (Number(q.points_awarded) > 0 ? Number(q.points_awarded) : qMaxPts) : 0;
+
             const card = document.createElement('div');
             card.className = 'q-result-card';
             card.innerHTML = `
@@ -3667,7 +3678,10 @@
                 <div style="padding:8px 16px;background:#f8fafc;display:flex;align-items:center;gap:8px;">
                     <span style="font-size:12px;font-weight:700;color:#94a3b8;">Mechanic:</span>
                     <span style="font-size:12px;font-weight:800;color:#0891b2;background:#ecfeff;padding:2px 8px;border-radius:9999px;">${q.mechanic_type||'Standard'}</span>
-                    <span style="font-size:12px;font-weight:700;color:${isCorrect?'#059669':'#94a3b8'};margin-left:auto;">${isCorrect ? `+${q.base_exp||100} EXP` : '+0 EXP'}</span>
+                    <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+                        <span style="font-size:11px;font-weight:800;color:${isCorrect?'#0369a1':'#64748b'};background:${isCorrect?'#e0f2fe':'#f1f5f9'};padding:2px 8px;border-radius:9999px;">${qEarnedPts}/${qMaxPts} ${qMaxPts === 1 ? 'pt' : 'pts'}</span>
+                        <span style="font-size:12px;font-weight:700;color:${isCorrect?'#059669':'#94a3b8'};">${isCorrect ? `+${q.base_exp||100} EXP` : '+0 EXP'}</span>
+                    </div>
                 </div>`;
             container.appendChild(card);
         });
@@ -3795,6 +3809,8 @@
                 : '';
 
             const hasHint = att.scaffolding_used && !['0', 0, 'none', 'false', 'null', ''].includes(String(att.scaffolding_used).trim().toLowerCase());
+            const attMaxPts = Number(att.max_points ?? att.points) || 1;
+            const attEarnedPts = isCorrect ? (Number(att.points_awarded) > 0 ? Number(att.points_awarded) : attMaxPts) : 0;
 
             const card = document.createElement('div');
             card.className = 'q-result-card';
@@ -3845,6 +3861,7 @@
                     <span style="font-size:12px;font-weight:700;color:#94a3b8;">Arcade Module:</span>
                     <span style="font-size:12px;font-weight:800;color:#0891b2;background:#ecfeff;padding:2px 8px;border-radius:9999px;">${att.machine_used || 'Reaction Console'}</span>
                     ${hasHint ? '<span style="font-size:11px;font-weight:700;color:#d97706;background:#fef3c7;padding:2px 8px;border-radius:9999px;"><i class="fas fa-life-ring"></i> Hint Used</span>' : ''}
+                    <span style="margin-left:auto;font-size:11px;font-weight:800;color:${isCorrect?'#0369a1':'#64748b'};background:${isCorrect?'#e0f2fe':'#f1f5f9'};padding:2px 8px;border-radius:9999px;">${attEarnedPts}/${attMaxPts} ${attMaxPts === 1 ? 'pt' : 'pts'}</span>
                 </div>`;
             container.appendChild(card);
         });

@@ -63,6 +63,7 @@ async function syncSessionToGradebook(sessionId) {
         const asmt = assessmentRows[0] || {};
         let totalItems = asmt.total_items || 0;
         let totalPossibleScore = 0;
+        let hasExplicitAssessmentPoints = false;
 
         try {
             const [[ptsRow]] = await conn.query(
@@ -76,6 +77,7 @@ async function syncSessionToGradebook(sessionId) {
             );
             if (ptsRow && Number(ptsRow.total_pts) > 0) {
                 totalPossibleScore = Number(ptsRow.total_pts);
+                hasExplicitAssessmentPoints = true;
                 if (!totalItems || totalItems <= 0) {
                     totalItems = Number(ptsRow.item_cnt) || 1;
                 }
@@ -133,6 +135,28 @@ async function syncSessionToGradebook(sessionId) {
 
         const playerSyncDetails = [];
         for (const player of playersToSync) {
+            // For random-mode assessments without elementa_assessment_questions rows,
+            // sum the point weights of the questions actually drawn in this player's run
+            let playerTotalPossibleScore = totalPossibleScore;
+            if (!hasExplicitAssessmentPoints) {
+                try {
+                    const [[attPtsRow]] = await conn.query(
+                        `SELECT COALESCE(SUM(COALESCE(eq.points, 1)), 0) AS attempt_pts
+                         FROM elementa_customer_attempts ca
+                         JOIN elementa_level_runs lr ON ca.run_id = lr.run_id
+                         LEFT JOIN elementa_questions eq ON ca.question_id = eq.question_id
+                         WHERE lr.session_id = ? AND lr.player_number = ?`,
+                        [sessionId, player.playerNumber]
+                    );
+                    if (attPtsRow && Number(attPtsRow.attempt_pts) > 0) {
+                        playerTotalPossibleScore = Number(attPtsRow.attempt_pts);
+                    }
+                } catch (attPtsErr) {
+                    console.warn('[syncSessionToGradebook:attemptPtsCalc]', attPtsErr.message);
+                }
+            }
+            playerTotalPossibleScore = Math.max(playerTotalPossibleScore, player.score, 1);
+
             // Dynamic base_exp from questions answered correctly in this session
             let expEarned = 0;
             try {
@@ -177,14 +201,14 @@ async function syncSessionToGradebook(sessionId) {
                          date_recorded = NOW(),
                          submitted_at = COALESCE(submitted_at, NOW())
                      WHERE score_id = ?`,
-                    [player.score, totalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed, existing.score_id]
+                    [player.score, playerTotalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed, existing.score_id]
                 );
             } else {
                 await conn.query(
                     `INSERT INTO student_scores 
                      (student_id, assessment_id, score_obtained, total_possible_score, total_items, exp_gained, feedback, date_recorded, submitted_at, is_sanitized, is_grace_period, grace_minutes_used)
                      VALUES (?, ?, ?, ?, ?, ?, 'Completed via Elementa Arcade.', NOW(), NOW(), 1, ?, ?)`,
-                    [player.id, assessmentId, player.score, totalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed]
+                    [player.id, assessmentId, player.score, playerTotalPossibleScore, totalItems, expEarned, isGracePeriod, graceMinutesUsed]
                 );
                 // If session was already synced in a prior run, users.total_exp was already credited
                 if (session.is_synced_to_gradebook === 1) {
@@ -218,6 +242,7 @@ async function syncSessionToGradebook(sessionId) {
                 playerNumber: player.playerNumber,
                 score: player.score,
                 totalItems: totalItems,
+                totalPossibleScore: playerTotalPossibleScore,
                 expEarned: expEarned,
                 expDelta: expDelta,
                 totalExp: userRow ? userRow.total_exp : 0,

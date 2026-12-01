@@ -330,11 +330,12 @@
                             <div class="flex gap-6 flex-wrap">
                                 <div class="text-center">
                                     <p class="text-indigo-300 text-[10px] font-black uppercase">Score</p>
-                                    <p class="text-white font-black text-2xl"><%= attempt.score_obtained %><span class="text-indigo-400 text-base font-bold"> / <%= attempt.total_items %></span></p>
+                                    <p class="text-white font-black text-2xl"><%= attempt.score_obtained %><span class="text-indigo-400 text-base font-bold"> / <%= attempt.total_possible_score || attempt.total_items %></span></p>
                                 </div>
                                 <div class="text-center">
                                     <p class="text-indigo-300 text-[10px] font-black uppercase">Accuracy</p>
-                                    <p class="text-white font-black text-2xl"><%= Math.round((attempt.score_obtained / attempt.total_items) * 100) %>%</p>
+                                    <% const _anaDenom = Number(attempt.total_possible_score || attempt.total_items) || 0; %>
+                                    <p class="text-white font-black text-2xl"><%= _anaDenom > 0 ? Math.min(100, Math.max(0, Math.round((Number(attempt.score_obtained || 0) / _anaDenom) * 100))) : 0 %>%</p>
                                 </div>
                                 <div class="text-center">
                                     <p class="text-indigo-300 text-[10px] font-black uppercase">EXP Gained</p>

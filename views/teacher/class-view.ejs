@@ -3094,7 +3094,8 @@ Students are automatically enrolled into their official section catalog based on
                                 <% if (typeof scores !== 'undefined' && scores.length > 0) { %>
                                     <% scores.forEach(function(row, si) { %>
                                     <%
-                                        var pct = Math.round((row.score_obtained / row.total_items) * 100);
+                                        var denom = Number(row.total_possible_score || row.total_items) || 0;
+                                        var pct = denom > 0 ? Math.min(100, Math.max(0, Math.round((Number(row.score_obtained || 0) / denom) * 100))) : 0;
                                         var barColor = pct >= 75 ? '#10b981' : pct >= 50 ? '#06b6d4' : pct >= 25 ? '#f59e0b' : '#ef4444';
                                         var typeClass = row.assessment_type === 'Pre-Test' ? 'atype-pre' :
                                                         row.assessment_type === 'Post-Test' ? 'atype-post' :
@@ -9500,12 +9501,12 @@ function renderAssessmentDiagnostic(data) {
     // Defensively extract questions and metrics
     const questions = Array.isArray(data.questions) ? data.questions : [];
     const attemptScore = data.attempt ? Number(data.attempt.score_obtained || 0) : 0;
-    const attemptTotal = data.attempt ? Number(data.attempt.total_items || questions.length || 0) : questions.length;
+    const attemptTotal = data.attempt ? Number(data.attempt.total_possible_score || data.attempt.total_items || questions.length || 0) : questions.length;
 
     const metrics = data.metrics || {
         score: attemptScore,
         total: attemptTotal,
-        percentage: attemptTotal > 0 ? Math.round((attemptScore / attemptTotal) * 100) : 0,
+        percentage: attemptTotal > 0 ? Math.min(100, Math.max(0, Math.round((attemptScore / attemptTotal) * 100))) : 0,
         exp_gained: (data.attempt && data.attempt.exp_gained) || (attemptScore * 10),
         cohort: data.cohort || {}
     };

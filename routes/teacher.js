@@ -1011,7 +1011,7 @@ router.get('/class/:classId', isTeacher, async (req, res) => {
                 SELECT 
                     CONCAT('ss_', ss.score_id) AS score_id,
                     ss.score_obtained,
-                    COALESCE(NULLIF(ss.total_items, 0), NULLIF(ss.total_possible_score, 0), NULLIF(a.total_items, 0), 100) AS total_items,
+                    COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), NULLIF(a.total_items, 0), 100) AS total_items,
                     COALESCE(ss.exp_gained, 0) AS exp_gained,
                     COALESCE(ss.submitted_at, ss.date_recorded) AS date_recorded,
                     a.assessment_id,
@@ -1049,10 +1049,23 @@ router.get('/class/:classId', isTeacher, async (req, res) => {
                                     AND eca.is_correct = 1), 0)
                     ) AS score_obtained,
                     GREATEST(
-                        COALESCE(a.total_items, (SELECT COUNT(*) FROM elementa_customer_attempts eca 
-                                                JOIN elementa_level_runs elr ON eca.run_id = elr.run_id 
-                                                WHERE elr.session_id = egs.session_id 
-                                                  AND elr.player_number = (CASE WHEN egs.student_id_p1 = u.user_id THEN 1 ELSE 2 END)), 1),
+                        COALESCE(
+                            NULLIF((SELECT ss.total_possible_score FROM student_scores ss
+                                    WHERE ss.assessment_id = egs.assessment_id AND ss.student_id = u.user_id
+                                    ORDER BY ss.score_id DESC LIMIT 1), 0),
+                            NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                    FROM elementa_assessment_questions eaq
+                                    LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                    WHERE eaq.assessment_id = egs.assessment_id), 0),
+                            NULLIF((SELECT SUM(COALESCE(eq.points, 1))
+                                    FROM elementa_customer_attempts eca
+                                    JOIN elementa_level_runs elr ON eca.run_id = elr.run_id
+                                    LEFT JOIN elementa_questions eq ON eca.question_id = eq.question_id
+                                    WHERE elr.session_id = egs.session_id
+                                      AND elr.player_number = (CASE WHEN egs.student_id_p1 = u.user_id THEN 1 ELSE 2 END)), 0),
+                            a.total_items,
+                            1
+                        ),
                         1
                     ) AS total_items,
                     COALESCE(
@@ -3659,6 +3672,26 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
                                   WHERE elr.session_id = egs.session_id 
                                     AND elr.player_number = (CASE WHEN egs.student_id_p1 = ? THEN 1 ELSE 2 END)), 1)
                     ) AS total_items,
+                    GREATEST(
+                        COALESCE(
+                            NULLIF((SELECT ss.total_possible_score FROM student_scores ss
+                                    WHERE ss.assessment_id = egs.assessment_id AND ss.student_id = COALESCE(u.user_id, egs.student_id_p1)
+                                    ORDER BY ss.score_id DESC LIMIT 1), 0),
+                            NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                    FROM elementa_assessment_questions eaq
+                                    LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                    WHERE eaq.assessment_id = egs.assessment_id), 0),
+                            NULLIF((SELECT SUM(COALESCE(eq.points, 1))
+                                    FROM elementa_customer_attempts eca
+                                    JOIN elementa_level_runs elr ON eca.run_id = elr.run_id
+                                    LEFT JOIN elementa_questions eq ON eca.question_id = eq.question_id
+                                    WHERE elr.session_id = egs.session_id
+                                      AND elr.player_number = (CASE WHEN egs.student_id_p1 = COALESCE(u.user_id, egs.student_id_p1) THEN 1 ELSE 2 END)), 0),
+                            a.total_items,
+                            1
+                        ),
+                        1
+                    ) AS total_possible_score,
                     COALESCE(a.quarter_id, 1) AS quarter_id,
                     COALESCE(
                         (SELECT ss.exp_gained FROM student_scores ss 
@@ -3701,6 +3734,20 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
                         egs.highest_level_reached,
                         COALESCE(egs.final_score_p1, 0) AS score_obtained,
                         GREATEST(COALESCE(a.total_items, (SELECT COUNT(*) FROM elementa_assessment_questions WHERE assessment_id = egs.assessment_id), egs.highest_level_reached, 1), 1) AS total_items,
+                        GREATEST(
+                            COALESCE(
+                                NULLIF((SELECT ss.total_possible_score FROM student_scores ss
+                                        WHERE ss.assessment_id = egs.assessment_id AND ss.student_id = egs.student_id_p1
+                                        ORDER BY ss.score_id DESC LIMIT 1), 0),
+                                NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                                        FROM elementa_assessment_questions eaq
+                                        LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                                        WHERE eaq.assessment_id = egs.assessment_id), 0),
+                                a.total_items,
+                                1
+                            ),
+                            1
+                        ) AS total_possible_score,
                         COALESCE(a.quarter_id, 1) AS quarter_id,
                         COALESCE(
                             (SELECT ss.exp_gained FROM student_scores ss 
@@ -3739,7 +3786,8 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
                     'Standard' AS play_mode,
                     ss.total_items AS highest_level_reached,
                     ss.score_obtained,
-                    COALESCE(NULLIF(ss.total_items, 0), NULLIF(ss.total_possible_score, 0), a.total_items, 100) AS total_items,
+                    COALESCE(NULLIF(ss.total_items, 0), a.total_items, 1) AS total_items,
+                    COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), a.total_items, 100) AS total_possible_score,
                     COALESCE(a.quarter_id, 1) AS quarter_id,
                     COALESCE(ss.exp_gained, 0) AS exp_gained,
                     ss.assessment_id,
@@ -3790,6 +3838,13 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
                 eca.is_correct,
                 eca.response_time_s,
                 COALESCE(eca.points_awarded, CASE WHEN eca.is_correct = 1 THEN 50 ELSE 0 END) AS points_awarded,
+                COALESCE(
+                    (SELECT eaq.custom_points FROM elementa_assessment_questions eaq
+                     WHERE eaq.assessment_id = egs.assessment_id AND eaq.question_id = eca.question_id
+                     ORDER BY eaq.sort_order ASC LIMIT 1),
+                    eq.points,
+                    1
+                ) AS max_points,
                 COALESCE(eq.prompt, eca.question_snapshot, 'Arcade Question') AS question_text,
                 COALESCE(eq.answer_text, eca.correct_answer) AS correct_answer,
                 eq.question_id,
@@ -3927,22 +3982,31 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
 
         // 4. Score & Telemetry Reconciliation
         const questionsCorrectCount = questions.filter(q => q.is_correct == 1).length;
-        const totalItems = Math.max(
+        const questionPointsPossible = questions.reduce((sum, q) => sum + (Number(q.max_points) || 1), 0);
+        const totalItemCount = Math.max(
             Number(attempt.total_items) || 0,
             questions.length,
             1
         );
+        const totalPossibleScore = Math.max(
+            Number(attempt.total_possible_score) || 0,
+            questionPointsPossible,
+            totalItemCount,
+            1
+        );
         let scoreObtained = attempt.score_obtained != null ? Number(attempt.score_obtained) : 0;
-        if (questions.length > 0) {
-            if (scoreObtained === 0 && questionsCorrectCount > 0) {
-                scoreObtained = questionsCorrectCount;
-            } else if (scoreObtained > totalItems) {
-                scoreObtained = questionsCorrectCount;
-            } else {
-                scoreObtained = Math.max(scoreObtained, questionsCorrectCount);
-            }
+        const earnedFromQuestions = questions.reduce((sum, q) => {
+            if (q.is_correct != 1) return sum;
+            const qMax = Number(q.max_points) || 1;
+            const awarded = Number(q.points_awarded) || 0;
+            return sum + (awarded > 0 && awarded <= qMax ? awarded : qMax);
+        }, 0);
+        if (questions.length > 0 && scoreObtained === 0 && earnedFromQuestions > 0) {
+            scoreObtained = earnedFromQuestions;
         }
-        const scorePercentage = totalItems > 0 ? Math.round((scoreObtained / totalItems) * 100) : 0;
+        const totalItems = Math.max(totalPossibleScore, scoreObtained, 1);
+        attempt.total_possible_score = totalItems;
+        const scorePercentage = totalItems > 0 ? Math.min(100, Math.max(0, Math.round((scoreObtained / totalItems) * 100))) : 0;
         const totalPointsAwarded = questions.reduce((sum, q) => sum + (Number(q.points_awarded) || 0), 0);
         let expGained = Number(attempt.exp_gained) || 0;
         if (expGained === 0 || expGained < scoreObtained * 10) {
@@ -4169,6 +4233,8 @@ router.get('/api/assessment-diagnostic/:scoreId', isTeacher, async (req, res) =>
             metrics: {
                 score: scoreObtained,
                 total: totalItems,
+                total_possible_score: totalItems,
+                total_items: totalItemCount,
                 percentage: scorePercentage,
                 exp_gained: expGained,
                 cohort
@@ -5976,7 +6042,7 @@ async function handleGetStudentDetailedScores(req, res) {
         const [lmsScores] = await db.query(`
             SELECT ss.score_id, ss.student_id, ss.assessment_id,
                    ss.score_obtained,
-                   COALESCE(NULLIF(ss.total_items, 0), NULLIF(ss.total_possible_score, 0), a.total_items, 100) AS total_items,
+                   COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), a.total_items, 100) AS total_items,
                    COALESCE(ss.exp_gained, 0) AS exp_gained,
                    ss.feedback,
                    COALESCE(ss.submitted_at, ss.date_recorded) AS submitted_at,
@@ -10254,6 +10320,14 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
                 u1.first_name AS p1_first_name, u1.last_name AS p1_last_name, u1.profile_pic AS p1_pic,
                 u2.first_name AS p2_first_name, u2.last_name AS p2_last_name, u2.profile_pic AS p2_pic,
                 a.assessment_name, a.topic_id, COALESCE(a.total_items, 3) AS assessment_total_items,
+                COALESCE(
+                    NULLIF((SELECT SUM(COALESCE(eaq.custom_points, eq.points, 1))
+                            FROM elementa_assessment_questions eaq
+                            LEFT JOIN elementa_questions eq ON eaq.question_id = eq.question_id
+                            WHERE eaq.assessment_id = egs.assessment_id), 0),
+                    a.total_items,
+                    3
+                ) AS assessment_total_points,
                 t.topic_name,
                 q.quarter_number,
                 s.subject_name
@@ -10294,8 +10368,8 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
             }
 
             // Fetch EXP and grade stats for both players (strictly Current SY)
-            const [p1ScoreRows] = await db.query('SELECT exp_gained FROM student_scores WHERE assessment_id = ? AND student_id = ? LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p1]);
-            const [p2ScoreRows] = await db.query('SELECT exp_gained FROM student_scores WHERE assessment_id = ? AND student_id = ? LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p2]);
+            const [p1ScoreRows] = await db.query('SELECT exp_gained, total_possible_score FROM student_scores WHERE assessment_id = ? AND student_id = ? ORDER BY score_id DESC LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p1]);
+            const [p2ScoreRows] = await db.query('SELECT exp_gained, total_possible_score FROM student_scores WHERE assessment_id = ? AND student_id = ? ORDER BY score_id DESC LIMIT 1', [vsSess.assessment_id, vsSess.student_id_p2]);
             const p1Exp = p1ScoreRows.length ? p1ScoreRows[0].exp_gained : 300;
             const p2Exp = p2ScoreRows.length ? p2ScoreRows[0].exp_gained : 300;
 
@@ -10304,9 +10378,19 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
             const p1Grade = p1GradeRows.length ? p1GradeRows[0] : {};
             const p2Grade = p2GradeRows.length ? p2GradeRows[0] : {};
 
-            const totalItems = vsSess.assessment_total_items || 3;
             const p1Score = vsSess.final_score_p1 !== null ? vsSess.final_score_p1 : (p1Grade.points_earned || 0);
             const p2Score = vsSess.final_score_p2 !== null ? vsSess.final_score_p2 : (p2Grade.points_earned || 0);
+            const totalItems = Math.max(
+                Number(p1ScoreRows[0]?.total_possible_score) || 0,
+                Number(p2ScoreRows[0]?.total_possible_score) || 0,
+                Number(vsSess.assessment_total_points) || 0,
+                Number(p1Grade.points_possible) || 0,
+                Number(p2Grade.points_possible) || 0,
+                Number(vsSess.assessment_total_items) || 3,
+                Number(p1Score) || 0,
+                Number(p2Score) || 0,
+                1
+            );
 
             let winner = vsSess.winner;
             if (!winner || winner === '0') {
@@ -10417,7 +10501,7 @@ router.get('/analysis/:attemptId', isTeacher, async (req, res) => {
                 student_pic: attempt.student_pic,
                 score: attempt.score_obtained,
                 exp: attempt.exp_gained,
-                accuracy: attempt.total_items > 0 ? Math.round((attempt.score_obtained / attempt.total_items) * 100) : 0,
+                accuracy: attempt.total_items > 0 ? Math.min(100, Math.max(0, Math.round((attempt.score_obtained / attempt.total_items) * 100))) : 0,
                 avg_time_s: null
             };
             attempt.p2 = null;
@@ -11339,7 +11423,7 @@ async function getEnrolledStudentsWithFullMetrics(classId, teacherId, userRole =
     // Fetch LMS scores
     const [lmsScores] = await db.query(`
         SELECT ss.student_id, ss.assessment_id, ss.score_obtained,
-               COALESCE(NULLIF(ss.total_items, 0), NULLIF(ss.total_possible_score, 0), a.total_items, 100) AS total_items,
+               COALESCE(NULLIF(ss.total_possible_score, 0), NULLIF(ss.total_items, 0), a.total_items, 100) AS total_items,
                COALESCE(ss.exp_gained, 0) AS exp_gained,
                COALESCE(a.assessment_type, 'Assignment') AS assessment_type
         FROM student_scores ss

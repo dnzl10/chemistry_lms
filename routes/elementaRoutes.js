@@ -843,6 +843,8 @@ const handleSessionEnd = async (req, res) => {
                                  WHERE c.subject_id = ? AND cs.student_id = ? AND c.teacher_id IS NOT NULL`,
                                 [asmtRow.subject_id, sessRow.student_id_p1]
                             );
+                            const p1Synced = syncResult?.playerSyncDetails?.find(p => p.playerNumber === 1);
+                            const maxScoreForNotif = p1Synced?.totalPossibleScore || asmtRow.total_items || 10;
                             for (const cRow of clsRows) {
                                 await notificationService.dispatch({
                                     recipientIds: cRow.teacher_id,
@@ -852,7 +854,7 @@ const handleSessionEnd = async (req, res) => {
                                     priority: 'normal',
                                     eventType: 'arcade_assessment_completed',
                                     title: `Assessment Completed: ${asmtRow.assessment_name}`,
-                                    message: `${studentName} completed '${asmtRow.assessment_name}' with a score of ${sessRow.final_score_p1 || 0}/${asmtRow.total_items || 10}.`,
+                                    message: `${studentName} completed '${asmtRow.assessment_name}' with a score of ${sessRow.final_score_p1 || 0}/${maxScoreForNotif}.`,
                                     targetUrl: `/teacher/analysis/${session_id}`,
                                     metadata: { sessionId: session_id, assessmentId: asmtRow.assessment_id }
                                 });
