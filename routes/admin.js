@@ -11670,7 +11670,7 @@ router.get('/profile', requireAdmin, async (req, res) => {
                     city_town, home_address,
                     profile_pic, self_description,
                     google_id, is_active, created_at,
-                    (password IS NOT NULL AND password <> '') AS has_password
+                    (password_hash IS NOT NULL AND password_hash <> '') AS has_password
              FROM users
              WHERE user_id = ? AND role = 'Admin'`,
             [req.user.user_id]
@@ -11895,7 +11895,7 @@ router.post('/profile/change-password', requireAdmin, adminPasswordChangeLimiter
         } = req.body || {};
 
         const [[userRow]] = await db.query(
-            `SELECT user_id, email, first_name, middle_name, last_name, password
+            `SELECT user_id, email, first_name, middle_name, last_name, password_hash
              FROM users
              WHERE user_id = ? AND role = 'Admin'`,
             [adminId]
@@ -11906,11 +11906,11 @@ router.post('/profile/change-password', requireAdmin, adminPasswordChangeLimiter
         }
 
         // Verify current password when the account already has a password hash
-        if (userRow.password && String(userRow.password).trim() !== '') {
+        if (userRow.password_hash && String(userRow.password_hash).trim() !== '') {
             if (typeof current_password !== 'string' || current_password.length === 0) {
                 return res.status(400).json({ success: false, error: 'Current password is required.' });
             }
-            const matchesCurrent = await bcrypt.compare(current_password, userRow.password);
+            const matchesCurrent = await bcrypt.compare(current_password, userRow.password_hash);
             if (!matchesCurrent) {
                 return res.status(400).json({ success: false, error: 'Current password is incorrect.' });
             }
@@ -11935,7 +11935,7 @@ router.post('/profile/change-password', requireAdmin, adminPasswordChangeLimiter
         }
 
         // Prevent password reuse
-        if (await isReusingCurrentPassword(new_password, userRow.password)) {
+        if (await isReusingCurrentPassword(new_password, userRow.password_hash)) {
             return res.status(400).json({
                 success: false,
                 error: 'New password must be different from your current password.'
@@ -11944,7 +11944,7 @@ router.post('/profile/change-password', requireAdmin, adminPasswordChangeLimiter
 
         const hashedPassword = await bcrypt.hash(new_password, 10);
         await db.query(
-            `UPDATE users SET password = ? WHERE user_id = ? AND role = 'Admin'`,
+            `UPDATE users SET password_hash = ? WHERE user_id = ? AND role = 'Admin'`,
             [hashedPassword, adminId]
         );
 
