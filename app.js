@@ -22,6 +22,10 @@ const {
     evaluateGuardianRequirement,
     validateDpaConsentSubmission
 } = require('./utils/ageConsentHelper');
+const {
+    getLockedFields,
+    enforceLockedProfileFields
+} = require('./utils/onboardingFieldLockHelper');
 
 const passwordSetupLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -530,12 +534,14 @@ app.get('/registration-success', async (req, res) => {
             role: currentUser.role,
             birthdate: currentUser.birthdate
         });
+        const lockedFields = getLockedFields(currentUser);
         res.render('registration-success', {
             user: currentUser,
             email: currentUser.email,
             qrCodeData,
             normalizedBirthdate: consentContext.birthdateNormalized || '',
             consentContext,
+            lockedFields,
             errorMessage: req.query.error || null
         });
     } catch (err) {
@@ -969,38 +975,40 @@ app.post('/finalize-profile', (req, res) => {
         }
 
         const { 
-            first_name, middle_name, last_name, suffix,
-            sex, birthdate,
-            lrn_number, grade_level, section, strand,
-            faculty_id, department,
+            suffix, sex,
             city_town, self_description, fname_phonetic, mname_phonetic, lname_phonetic, 
             alt_name, interests, mobile, address, pic_description, remove_avatar,
             dpa_consent_general, dpa_consent_comms, dpa_consent_guardian, dpa_consent_timestamp
         } = req.body;
         
         const userId = req.user.user_id;
-        const userRole = req.user.role;
-
-        // Server-side Data Privacy Act (DPA) & Age-Aware Minor Guardian Consent enforcement
-        const effectiveBirthdate = (birthdate && birthdate.trim()) ? birthdate.trim() : req.user.birthdate;
-        const consentValidation = validateDpaConsentSubmission({
-            role: userRole,
-            birthdate: effectiveBirthdate,
-            dpaGeneral: dpa_consent_general,
-            dpaComms: dpa_consent_comms,
-            dpaGuardian: dpa_consent_guardian
-        });
-
-        if (!consentValidation.valid) {
-            return res.redirect('/registration-success?error=' + encodeURIComponent(consentValidation.error));
-        }
-
-        const safeBirthdate = normalizeBirthdate(effectiveBirthdate);
 
         try {
-            // Check LRN uniqueness if submitted for Student
-            if (userRole === 'Student' && lrn_number && lrn_number.trim()) {
-                const cleanLrn = lrn_number.trim();
+            // Fetch authoritative user row from DB to prevent session drift or DevTools tampering
+            const [existingRows] = await db.query("SELECT * FROM users WHERE user_id = ? LIMIT 1", [userId]);
+            const existingUser = existingRows.length > 0 ? existingRows[0] : req.user;
+            const userRole = existingUser.role || req.user.role;
+
+            // Enforce immutability on all pre-filled official Admin-assigned fields
+            const { resolved, changedFlags } = enforceLockedProfileFields(existingUser, req.body);
+
+            // Server-side Data Privacy Act (DPA) & Age-Aware Minor Guardian Consent enforcement
+            // Uses resolved.birthdate so minors with Admin-locked birthdates cannot forge an adult age
+            const consentValidation = validateDpaConsentSubmission({
+                role: userRole,
+                birthdate: resolved.birthdate,
+                dpaGeneral: dpa_consent_general,
+                dpaComms: dpa_consent_comms,
+                dpaGuardian: dpa_consent_guardian
+            });
+
+            if (!consentValidation.valid) {
+                return res.redirect('/registration-success?error=' + encodeURIComponent(consentValidation.error));
+            }
+
+            // Check LRN uniqueness only when Student provides a newly entered (unlocked) LRN
+            if (changedFlags.lrnChanged && resolved.lrn_number) {
+                const cleanLrn = resolved.lrn_number;
                 const [existingLrn] = await db.query(
                     "SELECT user_id FROM users WHERE lrn_number = ? AND user_id != ?",
                     [cleanLrn, userId]
@@ -1010,9 +1018,9 @@ app.post('/finalize-profile', (req, res) => {
                 }
             }
 
-            // Check Faculty ID uniqueness if submitted for Staff
-            if (userRole !== 'Student' && faculty_id && faculty_id.trim()) {
-                const cleanFid = faculty_id.trim();
+            // Check Faculty ID uniqueness only when Staff provides a newly entered (unlocked) Faculty ID
+            if (changedFlags.facultyIdChanged && resolved.faculty_id) {
+                const cleanFid = resolved.faculty_id;
                 const [existingFid] = await db.query(
                     "SELECT user_id FROM users WHERE faculty_id = ? AND user_id != ?",
                     [cleanFid, userId]
@@ -1023,7 +1031,7 @@ app.post('/finalize-profile', (req, res) => {
             }
 
             // Determine profile pic filename
-            let profilePicPath = req.user.profile_pic || 'default_avatar.png'; 
+            let profilePicPath = existingUser.profile_pic || 'default_avatar.png'; 
             if (req.file) {
                 profilePicPath = req.file.filename; 
             } else if (remove_avatar === '1') {
@@ -1057,18 +1065,18 @@ app.post('/finalize-profile', (req, res) => {
                 WHERE user_id = ?`;
 
             await db.query(sql, [
-                first_name && first_name.trim() ? first_name.trim() : null,
-                middle_name && middle_name.trim() ? middle_name.trim() : null,
-                last_name && last_name.trim() ? last_name.trim() : null,
+                resolved.first_name,
+                resolved.middle_name,
+                resolved.last_name,
                 suffix && suffix.trim() ? suffix.trim() : null,
                 sex && sex.trim() ? sex.trim() : null,
-                safeBirthdate,
-                (userRole === 'Student' && lrn_number && lrn_number.trim()) ? lrn_number.trim() : (req.user.lrn_number || null),
-                (userRole === 'Student' && grade_level && grade_level.trim()) ? grade_level.trim() : (req.user.grade_level || null),
-                (userRole === 'Student' && section && section.trim()) ? section.trim() : (req.user.section || null),
-                (userRole === 'Student' && strand && strand.trim()) ? strand.trim() : (req.user.strand || null),
-                (userRole !== 'Student' && faculty_id && faculty_id.trim()) ? faculty_id.trim() : (req.user.faculty_id || null),
-                (userRole !== 'Student' && department && department.trim()) ? department.trim() : (req.user.department || null),
+                resolved.birthdate,
+                resolved.lrn_number,
+                resolved.grade_level,
+                resolved.section,
+                resolved.strand,
+                resolved.faculty_id,
+                resolved.department,
                 city_town && city_town.trim() ? city_town.trim() : null,
                 self_description && self_description.trim() ? self_description.trim() : null,
                 fname_phonetic && fname_phonetic.trim() ? fname_phonetic.trim() : null,
@@ -1084,7 +1092,7 @@ app.post('/finalize-profile', (req, res) => {
             ]);
 
             // Fallback auto-enrollment: ensure student is linked to class and subject
-            if (userRole === 'Student' && section && section.trim()) {
+            if (userRole === 'Student' && resolved.section) {
                 try {
                     const [alreadyInClass] = await db.query(
                         "SELECT class_id FROM class_students WHERE student_id = ?",
@@ -1093,7 +1101,7 @@ app.post('/finalize-profile', (req, res) => {
                     if (alreadyInClass.length === 0) {
                         const [[matchClass]] = await db.query(
                             "SELECT class_id, subject_id, sy_id FROM classes WHERE class_name = ? ORDER BY class_id DESC LIMIT 1",
-                            [section.trim()]
+                            [resolved.section]
                         );
                         if (matchClass) {
                             await db.query(
@@ -1122,7 +1130,7 @@ app.post('/finalize-profile', (req, res) => {
                                         priority: 'normal',
                                         eventType: 'student_enrolled',
                                         title: `New Student Enrolled: ${clsInfo.class_name}`,
-                                        message: `${first_name} ${last_name} joined ${clsInfo.class_name} (${clsInfo.subject_name || 'Course'}).`,
+                                        message: `${resolved.first_name || ''} ${resolved.last_name || ''}`.trim() + ` joined ${clsInfo.class_name} (${clsInfo.subject_name || 'Course'}).`,
                                         targetUrl: `/teacher/class/${matchClass.class_id}?tab=students`,
                                         metadata: { classId: matchClass.class_id, studentId: userId }
                                     });

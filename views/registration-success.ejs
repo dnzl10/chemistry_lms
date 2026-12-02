@@ -124,6 +124,23 @@
             const safeNormalizedDob = (typeof normalizedBirthdate !== 'undefined' && normalizedBirthdate)
                 ? normalizedBirthdate
                 : (user && user.birthdate ? String(user.birthdate).slice(0, 10) : '');
+            const safeLocked = (typeof lockedFields !== 'undefined' && lockedFields) ? lockedFields : {
+                first_name: Boolean(user && user.first_name && String(user.first_name).trim()),
+                middle_name: Boolean(user && ((user.middle_name && String(user.middle_name).trim()) || (user.first_name && user.last_name))),
+                last_name: Boolean(user && user.last_name && String(user.last_name).trim()),
+                birthdate: Boolean(safeNormalizedDob),
+                lrn_number: Boolean(user && user.role === 'Student' && user.lrn_number && String(user.lrn_number).trim()),
+                grade_level: Boolean(user && user.role === 'Student' && user.grade_level && String(user.grade_level).trim()),
+                strand: Boolean(user && user.role === 'Student'),
+                section: Boolean(user && user.role === 'Student' && user.section && String(user.section).trim()),
+                faculty_id: Boolean(user && user.role !== 'Student' && user.faculty_id && String(user.faculty_id).trim()),
+                department: Boolean(user && user.role !== 'Student' && user.department && String(user.department).trim()),
+                hasAnyLockedIdentity: Boolean(user && (user.first_name || user.last_name || safeNormalizedDob)),
+                hasAnyLockedAcademic: Boolean(user && (user.role === 'Student' ? (user.lrn_number || user.grade_level || user.section) : (user.faculty_id || user.department)))
+            };
+            const lockedInputClass = 'w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-semibold cursor-not-allowed outline-none';
+            const editableInputClass = 'w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800';
+            const lockBadgeHtml = '<span class="inline-flex items-center gap-1 ml-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500 normal-case tracking-normal"><i class="fas fa-lock text-[9px]"></i> Verified by Admin</span>';
         %>
         <section
             id="privacyConsentSection"
@@ -417,42 +434,55 @@
                         </div>
                     </div>
 
+                    <% if (safeLocked.hasAnyLockedIdentity) { %>
+                        <div id="step1AdminLockedNotice" class="mb-5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600 text-xs flex items-start gap-2.5">
+                            <i class="fas fa-lock text-slate-400 mt-0.5 flex-shrink-0"></i>
+                            <span>
+                                <strong class="text-slate-700">Official Identity Locked:</strong>
+                                Details pre-filled by your Administrator are verified and cannot be edited here. If you spot a spelling or date error, finish setup and contact your Administrator to update your record.
+                            </span>
+                        </div>
+                    <% } %>
+
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <!-- First Name -->
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpFirstName">
-                                First Name <span class="text-rose-500">*</span>
+                                First Name <span class="text-rose-500">*</span><%- safeLocked.first_name ? lockBadgeHtml : '' %>
                             </label>
                             <input type="text" name="first_name" id="inpFirstName" required
                                    value="<%= user.first_name || '' %>"
                                    placeholder="e.g. Juan"
+                                   <%= safeLocked.first_name ? 'readonly aria-readonly="true"' : '' %>
                                    oninput="updatePreviewCard(); clearFieldError(this)"
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800">
+                                   class="<%= safeLocked.first_name ? lockedInputClass : editableInputClass %>">
                             <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">First name is required.</p>
                         </div>
 
                         <!-- Middle Name -->
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpMiddleName">
-                                Middle Name <span class="text-slate-400 font-normal lowercase">(optional)</span>
+                                Middle Name <% if (!safeLocked.middle_name) { %><span class="text-slate-400 font-normal lowercase">(optional)</span><% } %><%- safeLocked.middle_name ? lockBadgeHtml : '' %>
                             </label>
                             <input type="text" name="middle_name" id="inpMiddleName"
                                    value="<%= user.middle_name || '' %>"
-                                   placeholder="e.g. Santos"
+                                   placeholder="<%= safeLocked.middle_name ? 'None' : 'e.g. Santos' %>"
+                                   <%= safeLocked.middle_name ? 'readonly aria-readonly="true"' : '' %>
                                    oninput="updatePreviewCard()"
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800">
+                                   class="<%= safeLocked.middle_name ? lockedInputClass : editableInputClass %>">
                         </div>
 
                         <!-- Last Name -->
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpLastName">
-                                Last Name <span class="text-rose-500">*</span>
+                                Last Name <span class="text-rose-500">*</span><%- safeLocked.last_name ? lockBadgeHtml : '' %>
                             </label>
                             <input type="text" name="last_name" id="inpLastName" required
                                    value="<%= user.last_name || '' %>"
                                    placeholder="e.g. Dela Cruz"
+                                   <%= safeLocked.last_name ? 'readonly aria-readonly="true"' : '' %>
                                    oninput="updatePreviewCard(); clearFieldError(this)"
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800">
+                                   class="<%= safeLocked.last_name ? lockedInputClass : editableInputClass %>">
                             <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">Last name is required.</p>
                         </div>
 
@@ -486,12 +516,12 @@
                         <!-- Birthdate -->
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpBirthdate">
-                                Birthdate <% if (safeConsentCtx.isStudent) { %><span class="text-rose-500">*</span><% } %>
+                                Birthdate <% if (safeConsentCtx.isStudent) { %><span class="text-rose-500">*</span><% } %><%- safeLocked.birthdate ? lockBadgeHtml : '' %>
                             </label>
                             <input type="date" name="birthdate" id="inpBirthdate"
                                    value="<%= safeNormalizedDob %>"
-                                   onchange="handleStep1BirthdateChange()"
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800 bg-white">
+                                   <%= safeLocked.birthdate ? 'readonly aria-readonly="true"' : 'onchange="handleStep1BirthdateChange()"' %>
+                                   class="<%= safeLocked.birthdate ? lockedInputClass : (editableInputClass + ' bg-white') %>">
                             <p class="field-error hidden text-xs text-rose-500 mt-1 font-semibold">Please enter a valid date of birth.</p>
                         </div>
                     </div>
@@ -561,18 +591,32 @@
                         </div>
                     </div>
 
+                    <% if (safeLocked.hasAnyLockedAcademic) { %>
+                        <div id="step2AdminLockedNotice" class="mb-5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600 text-xs flex items-start gap-2.5">
+                            <i class="fas fa-lock text-slate-400 mt-0.5 flex-shrink-0"></i>
+                            <span>
+                                <strong class="text-slate-700">Official School Records Locked:</strong>
+                                Academic fields pre-filled by your Administrator are locked to keep your class enrollment accurate. If you notice an error in a locked field, finish setup and notify your Administrator.
+                            </span>
+                        </div>
+                    <% } %>
+
                     <% if (user.role === 'Student') { %>
+                        <%
+                            const presetGrades = ['Grade 11', '11', 'Grade 12', '12', 'Grade 10', '10', 'Grade 9', '9'];
+                            const hasCustomGrade = user.grade_level && !presetGrades.includes(String(user.grade_level));
+                        %>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                             <!-- LRN Number -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpLrn">
-                                    Learner Reference Number (LRN) <span class="text-rose-500">*</span>
+                                    Learner Reference Number (LRN) <span class="text-rose-500">*</span><%- safeLocked.lrn_number ? lockBadgeHtml : '' %>
                                 </label>
                                 <input type="text" name="lrn_number" id="inpLrn" required maxlength="12"
                                        value="<%= user.lrn_number || '' %>"
                                        placeholder="12-digit student LRN"
-                                       oninput="formatLrn(this); updatePreviewCard(); clearFieldError(this)"
-                                       class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-mono text-slate-800">
+                                       <%= safeLocked.lrn_number ? 'readonly aria-readonly="true"' : 'oninput="formatLrn(this); updatePreviewCard(); clearFieldError(this)"' %>
+                                       class="<%= safeLocked.lrn_number ? (lockedInputClass + ' font-mono') : 'w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-mono text-slate-800' %>">
                                 <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">LRN must be exactly 12 digits.</p>
                                 <p class="text-[11px] text-slate-400 mt-1">Official DepEd LRN (numbers only, exactly 12 digits).</p>
                             </div>
@@ -580,16 +624,22 @@
                             <!-- Grade Level -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpGradeLevel">
-                                    Grade Level <span class="text-rose-500">*</span>
+                                    Grade Level <span class="text-rose-500">*</span><%- safeLocked.grade_level ? lockBadgeHtml : '' %>
                                 </label>
-                                <select name="grade_level" id="inpGradeLevel" required
-                                        onchange="updatePreviewCard(); clearFieldError(this)"
-                                        class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800 bg-white">
+                                <% if (safeLocked.grade_level) { %>
+                                    <input type="hidden" name="grade_level" value="<%= user.grade_level %>">
+                                <% } %>
+                                <select <%= safeLocked.grade_level ? 'disabled aria-disabled="true"' : 'name="grade_level" required onchange="updatePreviewCard(); clearFieldError(this)"' %>
+                                        id="inpGradeLevel"
+                                        class="<%= safeLocked.grade_level ? lockedInputClass : 'w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800 bg-white' %>">
                                     <option value="" <%= !user.grade_level ? 'selected' : '' %>>Select Grade Level</option>
                                     <option value="Grade 11" <%= (user.grade_level === 'Grade 11' || user.grade_level == '11') ? 'selected' : '' %>>Grade 11</option>
                                     <option value="Grade 12" <%= (user.grade_level === 'Grade 12' || user.grade_level == '12') ? 'selected' : '' %>>Grade 12</option>
                                     <option value="Grade 10" <%= (user.grade_level === 'Grade 10' || user.grade_level == '10') ? 'selected' : '' %>>Grade 10</option>
                                     <option value="Grade 9" <%= (user.grade_level === 'Grade 9' || user.grade_level == '9') ? 'selected' : '' %>>Grade 9</option>
+                                    <% if (hasCustomGrade) { %>
+                                        <option value="<%= user.grade_level %>" selected><%= user.grade_level %></option>
+                                    <% } %>
                                 </select>
                                 <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">Please select your grade level.</p>
                             </div>
@@ -597,24 +647,24 @@
                             <!-- Track -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpStrand">
-                                    Track <span class="text-rose-500">*</span>
+                                    Track <span class="text-rose-500">*</span><%- lockBadgeHtml %>
                                 </label>
-                                <input type="text" name="strand" id="inpStrand" required readonly
+                                <input type="text" name="strand" id="inpStrand" required readonly aria-readonly="true"
                                        value="<%= user.strand || 'Academic Track' %>"
-                                       class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold cursor-not-allowed">
+                                       class="<%= lockedInputClass %>">
                                 <p class="text-[11px] text-slate-400 mt-1">Curriculum: Academic Track</p>
                             </div>
 
                             <!-- Section -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpSection">
-                                    Class Section <span class="text-rose-500">*</span>
+                                    Class Section <span class="text-rose-500">*</span><%- safeLocked.section ? lockBadgeHtml : '' %>
                                 </label>
                                 <input type="text" name="section" id="inpSection" required
                                        value="<%= user.section || '' %>"
                                        placeholder="e.g. Atom, Molecule, Archimedes"
-                                       oninput="updatePreviewCard(); clearFieldError(this)"
-                                       class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800">
+                                       <%= safeLocked.section ? 'readonly aria-readonly="true"' : 'oninput="updatePreviewCard(); clearFieldError(this)"' %>
+                                       class="<%= safeLocked.section ? lockedInputClass : editableInputClass %>">
                                 <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">Section name is required.</p>
                             </div>
 
@@ -632,26 +682,26 @@
                             <!-- Faculty ID -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpFacultyId">
-                                    Faculty / Employee ID <span class="text-rose-500">*</span>
+                                    Faculty / Employee ID <span class="text-rose-500">*</span><%- safeLocked.faculty_id ? lockBadgeHtml : '' %>
                                 </label>
                                 <input type="text" name="faculty_id" id="inpFacultyId" required
                                        value="<%= user.faculty_id || '' %>"
                                        placeholder="e.g. FAC-2026-001"
-                                       oninput="updatePreviewCard(); clearFieldError(this)"
-                                       class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-mono text-slate-800">
+                                       <%= safeLocked.faculty_id ? 'readonly aria-readonly="true"' : 'oninput="updatePreviewCard(); clearFieldError(this)"' %>
+                                       class="<%= safeLocked.faculty_id ? (lockedInputClass + ' font-mono') : 'w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-mono text-slate-800' %>">
                                 <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">Faculty ID is required.</p>
                             </div>
 
                             <!-- Department -->
                             <div>
                                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpDepartment">
-                                    Department <span class="text-rose-500">*</span>
+                                    Department <span class="text-rose-500">*</span><%- safeLocked.department ? lockBadgeHtml : '' %>
                                 </label>
                                 <input type="text" name="department" id="inpDepartment" required
                                        value="<%= user.department || 'Science Department' %>"
                                        placeholder="e.g. Science Dept, SHS STEM"
-                                       oninput="updatePreviewCard(); clearFieldError(this)"
-                                       class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800">
+                                       <%= safeLocked.department ? 'readonly aria-readonly="true"' : 'oninput="updatePreviewCard(); clearFieldError(this)"' %>
+                                       class="<%= safeLocked.department ? lockedInputClass : editableInputClass %>">
                                 <p class="field-error hidden text-[11px] text-rose-500 font-semibold mt-1">Department is required.</p>
                             </div>
                         </div>
@@ -980,14 +1030,14 @@
                 const fname = document.getElementById('inpFirstName');
                 const lname = document.getElementById('inpLastName');
 
-                if (!fname.value.trim()) {
+                if (!fname.readOnly && !fname.value.trim()) {
                     showFieldError(fname);
                     isValid = false;
                 } else {
                     clearFieldError(fname);
                 }
 
-                if (!lname.value.trim()) {
+                if (!lname.readOnly && !lname.value.trim()) {
                     showFieldError(lname);
                     isValid = false;
                 } else {
@@ -1001,7 +1051,7 @@
                         ? window.ElementaAgeConsent.evaluateGuardianRequirement({ role: userRole, birthdate: dobVal })
                         : { age: null, requiresGuardianConsent: false };
 
-                    if (!dobVal || dobEval.age === null) {
+                    if (!dobInput?.readOnly && (!dobVal || dobEval.age === null)) {
                         if (dobInput) showFieldError(dobInput);
                         isValid = false;
                     } else {
@@ -1023,29 +1073,29 @@
                     const strand = document.getElementById('inpStrand');
                     const section = document.getElementById('inpSection');
 
-                    // LRN must be 12 digits
-                    if (!lrn.value.trim() || !/^\d{12}$/.test(lrn.value.trim())) {
+                    // LRN must be 12 digits (skip format block if already Admin-locked)
+                    if (!lrn.readOnly && (!lrn.value.trim() || !/^\d{12}$/.test(lrn.value.trim()))) {
                         showFieldError(lrn);
                         isValid = false;
                     } else {
                         clearFieldError(lrn);
                     }
 
-                    if (!grade.value) {
+                    if (!grade.disabled && !grade.value) {
                         showFieldError(grade);
                         isValid = false;
                     } else {
                         clearFieldError(grade);
                     }
 
-                    if (!strand.value) {
+                    if (!strand.readOnly && !strand.value) {
                         showFieldError(strand);
                         isValid = false;
                     } else {
                         clearFieldError(strand);
                     }
 
-                    if (!section.value.trim()) {
+                    if (!section.readOnly && !section.value.trim()) {
                         showFieldError(section);
                         isValid = false;
                     } else {
@@ -1055,14 +1105,14 @@
                     const fid = document.getElementById('inpFacultyId');
                     const dept = document.getElementById('inpDepartment');
 
-                    if (!fid.value.trim()) {
+                    if (!fid.readOnly && !fid.value.trim()) {
                         showFieldError(fid);
                         isValid = false;
                     } else {
                         clearFieldError(fid);
                     }
 
-                    if (!dept.value.trim()) {
+                    if (!dept.readOnly && !dept.value.trim()) {
                         showFieldError(dept);
                         isValid = false;
                     } else {
