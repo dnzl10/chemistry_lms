@@ -1,0 +1,53 @@
+<%
+    // Standardized Admin Header Profile Dropdown Partial
+    // Matches Student & Teacher #userMenuBtn / #userDropdown architecture
+    const _adminFirst = (user && user.first_name) ? user.first_name : 'Admin';
+    const _adminLast  = (user && user.last_name)  ? user.last_name  : '';
+    const _adminPic   = (user && user.profile_pic) ? user.profile_pic : 'default_avatar.png';
+    const _adminEmail = (user && user.email) ? user.email : '';
+%>
+<!-- Admin Profile Dropdown -->
+<div class="relative">
+    <button type="button"
+            onclick="toggleUserMenu(event)"
+            id="userMenuBtn"
+            aria-expanded="false"
+            aria-haspopup="true"
+            aria-controls="userDropdown"
+            aria-label="Open admin profile menu"
+            class="flex items-center gap-3 pl-4 border-l border-cyan-100 hover:opacity-85 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl py-1 pr-1 cursor-pointer">
+        <div class="text-right hidden lg:block">
+            <p class="text-sm font-bold text-indigo-900 leading-none mb-1"><%= _adminFirst %> <%= _adminLast %></p>
+            <p class="text-[10px] uppercase font-black text-rose-500 tracking-widest leading-none">Administrator</p>
+        </div>
+        <img src="/profile_uploads/<%= _adminPic %>"
+             alt="<%= _adminFirst %>'s avatar"
+             class="w-10 h-10 rounded-xl object-cover ring-2 ring-rose-400 shadow-sm"
+             onerror="this.src='/profile_uploads/default_avatar.png'">
+        <i id="userMenuChevron" class="fas fa-chevron-down text-xs text-slate-500 ml-0.5 transition-transform duration-150"></i>
+    </button>
+
+    <div id="userDropdown"
+         role="menu"
+         aria-labelledby="userMenuBtn"
+         class="hidden absolute right-0 mt-3 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
+        <div class="px-4 py-3 border-b border-slate-100 lg:hidden">
+            <p class="text-sm font-bold text-indigo-900 truncate"><%= _adminFirst %> <%= _adminLast %></p>
+            <p class="text-[10px] uppercase font-black text-rose-500 tracking-widest mt-0.5">Administrator</p>
+            <% if (_adminEmail) { %>
+                <p class="text-[11px] text-slate-400 truncate mt-1"><%= _adminEmail %></p>
+            <% } %>
+        </div>
+        <a href="/admin/profile"
+           role="menuitem"
+           class="flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-cyan-50 hover:text-indigo-700 transition">
+            <i class="far fa-user w-5 text-center text-indigo-500"></i> View Profile
+        </a>
+        <hr class="my-1.5 border-slate-100">
+        <a href="/logout"
+           role="menuitem"
+           class="flex items-center gap-3 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition font-bold">
+            <i class="fas fa-sign-out-alt w-5 text-center"></i> Log Out
+        </a>
+    </div>
+</div>

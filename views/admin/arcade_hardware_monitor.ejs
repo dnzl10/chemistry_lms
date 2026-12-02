@@ -54,7 +54,7 @@
     <main id="mainContent" class="flex-1 flex flex-col min-w-0 md:ml-64 h-screen overflow-hidden">
 
         <!-- Header -->
-        <header class="h-20 bg-white/90 backdrop-blur-md border-b border-cyan-100 flex items-center justify-between px-4 md:px-8 fixed top-0 left-0 right-0 md:left-64 z-40">
+        <header class="h-20 bg-white/90 backdrop-blur-md border-b border-cyan-100 flex items-center justify-between px-4 md:px-8 fixed top-0 left-0 right-0 md:left-64 z-50">
             <div class="flex items-center gap-4">
                 <button onclick="toggleSidebar()" aria-label="Toggle navigation sidebar" class="p-2 rounded-lg hover:bg-slate-100 text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-500 transition"><i class="fas fa-bars text-xl"></i></button>
                 <div>
@@ -67,13 +67,7 @@
             </div>
 
             <div class="flex items-center gap-3 md:gap-5">
-                <div class="flex items-center gap-3 pl-3 border-l border-cyan-100">
-                    <div class="text-right hidden lg:block">
-                        <p class="text-sm font-bold text-indigo-900"><%= user.first_name %> <%= user.last_name %></p>
-                        <p class="text-[10px] uppercase font-black text-cyan-500 tracking-widest">Administrator</p>
-                    </div>
-                    <img src="/profile_uploads/<%= user.profile_pic || 'default_avatar.png' %>" class="w-9 h-9 rounded-xl object-cover ring-2 ring-cyan-400" onerror="this.src='/profile_uploads/default_avatar.png'">
-                </div>
+                <%- include('../partials/admin-profile-dropdown') %>
             </div>
         </header>
 

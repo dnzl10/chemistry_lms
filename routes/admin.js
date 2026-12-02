@@ -25,6 +25,11 @@ const arcadeAnalyticsService = require('../services/arcadeAnalyticsService');
 const topicScheduleService = require('../services/topicScheduleService');
 const academicHelper = require('../utils/academicHelper');
 const gradebookHelper = require('../utils/gradebookHelper');
+const rateLimit = require('express-rate-limit');
+const {
+    validateAccountPassword,
+    isReusingCurrentPassword
+} = require('../utils/passwordPolicyHelper');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MIDDLEWARE
@@ -60,6 +65,66 @@ const uploadProfile = multer({
         } else {
             cb(new Error('Only image files are allowed (jpg, jpeg, png, webp, gif).'));
         }
+    }
+});
+
+// MULTER — Admin Self-Profile Picture (strict 5 MB + MIME & extension validation, stored in profile_pics/)
+const ALLOWED_ADMIN_AVATAR_MIMES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif'
+]);
+const uploadAdminOwnProfile = multer({
+    storage: profileStorage,
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+    fileFilter: (req, file, cb) => {
+        const extOk = /\.(jpg|jpeg|png|webp|gif)$/i.test(path.extname(file.originalname || ''));
+        const mimeOk = ALLOWED_ADMIN_AVATAR_MIMES.has((file.mimetype || '').toLowerCase());
+        if (extOk && mimeOk) {
+            cb(null, true);
+        } else {
+            cb(new Error('Only image files are allowed (JPG, PNG, WEBP, GIF).'));
+        }
+    }
+});
+
+function handleAdminProfileUpload(req, res, next) {
+    uploadAdminOwnProfile.single('profile_pic')(req, res, (err) => {
+        if (!err) return next();
+        const isJson = Boolean(
+            req.xhr ||
+            req.headers['x-requested-with'] === 'XMLHttpRequest' ||
+            (req.headers.accept && req.headers.accept.includes('application/json'))
+        );
+        const message = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+            ? 'Profile photo must be 5 MB or smaller.'
+            : (err.message || 'Invalid profile photo upload.');
+        if (isJson) {
+            return res.status(400).json({ success: false, error: message, message });
+        }
+        return res.status(400).send(message);
+    });
+}
+
+// Rate limiter for Admin self-service password change (10 attempts per 15 minutes per admin account)
+const adminPasswordChangeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => (
+        req.user && req.user.user_id
+            ? `admin_pw_change_${req.user.user_id}`
+            : 'admin_pw_change_unknown'
+    ),
+    handler: (req, res) => {
+        return res.status(429).json({
+            success: false,
+            error: 'Too many password change attempts. Please wait 15 minutes before trying again.',
+            message: 'Too many password change attempts. Please wait 15 minutes before trying again.'
+        });
     }
 });
 
@@ -11553,6 +11618,375 @@ router.get('/arcade-hardware-monitor', requireAdmin, async (req, res) => {
     } catch (err) {
         console.error('❌ [GET /admin/arcade-hardware-monitor]', err);
         res.status(500).send('Internal Server Error: ' + err.message);
+    }
+});
+
+// ============================================================
+// ADMIN PROFILE — View, Self-Update, Password Change & Activity
+// ============================================================
+
+function parseValidIsoDateOrNull(rawVal) {
+    if (rawVal === undefined || rawVal === null) return { valid: true, value: null };
+    const trimmed = String(rawVal).trim();
+    if (!trimmed) return { valid: true, value: null };
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (!match) return { valid: false, value: null };
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (
+        Number.isNaN(d.getTime()) ||
+        d.getUTCFullYear() !== year ||
+        d.getUTCMonth() !== month - 1 ||
+        d.getUTCDate() !== day
+    ) {
+        return { valid: false, value: null };
+    }
+    return { valid: true, value: trimmed };
+}
+
+// GET /admin/profile
+router.get('/profile', requireAdmin, async (req, res) => {
+    try {
+        let syContext = {
+            selectedSY: null,
+            currentSY: null,
+            allSchoolYears: [],
+            isCurrentSY: true,
+            isHistoricalSY: false,
+            isDraftSY: false
+        };
+        try {
+            syContext = await academicHelper.resolveAdminSchoolYearContext(db, req.query.sy_id);
+        } catch (syErr) {
+            console.warn('[GET /admin/profile] SY context fallback:', syErr.message);
+        }
+
+        const [[userRow]] = await db.query(
+            `SELECT user_id, first_name, middle_name, last_name, suffix,
+                    email, role, faculty_id, department,
+                    sex, birthdate, mobile_number,
+                    city_town, home_address,
+                    profile_pic, self_description,
+                    google_id, is_active, created_at,
+                    (password IS NOT NULL AND password <> '') AS has_password
+             FROM users
+             WHERE user_id = ? AND role = 'Admin'`,
+            [req.user.user_id]
+        );
+
+        if (!userRow) {
+            return res.redirect('/login');
+        }
+
+        const [[activitySummary]] = await db.query(
+            `SELECT COUNT(*) AS total_actions, MAX(created_at) AS last_action_at
+             FROM activity_logs
+             WHERE actor_id = ?`,
+            [req.user.user_id]
+        );
+
+        const adminStats = {
+            totalActions: activitySummary ? Number(activitySummary.total_actions || 0) : 0,
+            lastActionAt: activitySummary ? activitySummary.last_action_at : null
+        };
+
+        res.render('admin/profile', {
+            user: userRow,
+            hasPassword: Boolean(userRow.has_password),
+            adminStats,
+            selectedSY: syContext.selectedSY,
+            currentSY: syContext.currentSY,
+            allSchoolYears: syContext.allSchoolYears,
+            isCurrentSY: syContext.isCurrentSY,
+            isHistoricalSY: syContext.isHistoricalSY,
+            isDraftSY: syContext.isDraftSY,
+            updated: req.query.updated === '1'
+        });
+    } catch (err) {
+        console.error('❌ [GET /admin/profile]', err);
+        res.status(500).send('Internal Server Error');
+    }
+});
+
+// POST /admin/profile/update
+router.post('/profile/update', requireAdmin, handleAdminProfileUpload, async (req, res) => {
+    const isJson = Boolean(
+        req.xhr ||
+        req.headers['x-requested-with'] === 'XMLHttpRequest' ||
+        (req.headers.accept && req.headers.accept.includes('application/json'))
+    );
+
+    const cleanupUploadedFile = () => {
+        if (req.file && req.file.path) {
+            fs.unlink(req.file.path, () => {});
+        }
+    };
+
+    const fail = (statusCode, message) => {
+        cleanupUploadedFile();
+        if (isJson) {
+            return res.status(statusCode).json({ success: false, error: message, message });
+        }
+        return res.status(statusCode).send(message);
+    };
+
+    try {
+        const adminId = req.user.user_id;
+        const body = req.body || {};
+
+        const cleanStr = (val, maxLen) => {
+            if (val === undefined || val === null) return null;
+            const trimmed = String(val).trim();
+            if (!trimmed) return null;
+            return maxLen ? trimmed.slice(0, maxLen) : trimmed;
+        };
+
+        const firstName       = cleanStr(body.first_name, 100);
+        const lastName        = cleanStr(body.last_name, 100);
+        const middleName      = cleanStr(body.middle_name, 100);
+        const suffix          = cleanStr(body.suffix, 20);
+        const facultyId       = cleanStr(body.faculty_id, 50);
+        const department      = cleanStr(body.department, 100);
+        const mobileNumber    = cleanStr(body.mobile_number, 20);
+        const cityTown        = cleanStr(body.city_town, 100);
+        const homeAddress     = cleanStr(body.home_address, 300);
+        const selfDescription = cleanStr(body.self_description, 500);
+
+        if (!firstName) return fail(400, 'First name is required.');
+        if (!lastName)  return fail(400, 'Last name is required.');
+
+        // Whitelist sex
+        let sex = null;
+        if (body.sex !== undefined && body.sex !== null && String(body.sex).trim() !== '') {
+            const normalizedSex = String(body.sex).trim().toLowerCase();
+            if (normalizedSex === 'male') sex = 'Male';
+            else if (normalizedSex === 'female') sex = 'Female';
+            else return fail(400, 'Invalid sex value. Allowed values are Male or Female.');
+        }
+
+        // Validate birthdate
+        const parsedDate = parseValidIsoDateOrNull(body.birthdate);
+        if (!parsedDate.valid) {
+            return fail(400, 'Invalid birthdate format. Expected YYYY-MM-DD.');
+        }
+        const birthdate = parsedDate.value;
+
+        // Ensure Faculty / Staff ID uniqueness (exclude self)
+        if (facultyId) {
+            const [[fidConflict]] = await db.query(
+                `SELECT user_id FROM users WHERE faculty_id = ? AND user_id <> ? LIMIT 1`,
+                [facultyId, adminId]
+            );
+            if (fidConflict) {
+                return fail(400, `Staff / Faculty ID "${facultyId}" is already in use by another account.`);
+            }
+        }
+
+        const [[currentUser]] = await db.query(
+            `SELECT profile_pic FROM users WHERE user_id = ? AND role = 'Admin'`,
+            [adminId]
+        );
+        if (!currentUser) {
+            return fail(404, 'Administrator account not found.');
+        }
+
+        const newPic = req.file ? req.file.filename : null;
+
+        if (newPic) {
+            await db.query(
+                `UPDATE users
+                 SET first_name       = ?,
+                     middle_name      = ?,
+                     last_name        = ?,
+                     suffix           = ?,
+                     faculty_id       = ?,
+                     department       = ?,
+                     sex              = ?,
+                     birthdate        = ?,
+                     mobile_number    = ?,
+                     city_town        = ?,
+                     home_address     = ?,
+                     self_description = ?,
+                     profile_pic      = ?
+                 WHERE user_id = ? AND role = 'Admin'`,
+                [
+                    firstName, middleName, lastName, suffix,
+                    facultyId, department, sex, birthdate,
+                    mobileNumber, cityTown, homeAddress, selfDescription,
+                    newPic, adminId
+                ]
+            );
+
+            // Clean up previous avatar file if it wasn't the default
+            if (currentUser.profile_pic && currentUser.profile_pic !== 'default_avatar.png') {
+                const oldPath = path.join(__dirname, '../profile_pics', currentUser.profile_pic);
+                fs.unlink(oldPath, () => {});
+            }
+        } else {
+            await db.query(
+                `UPDATE users
+                 SET first_name       = ?,
+                     middle_name      = ?,
+                     last_name        = ?,
+                     suffix           = ?,
+                     faculty_id       = ?,
+                     department       = ?,
+                     sex              = ?,
+                     birthdate        = ?,
+                     mobile_number    = ?,
+                     city_town        = ?,
+                     home_address     = ?,
+                     self_description = ?
+                 WHERE user_id = ? AND role = 'Admin'`,
+                [
+                    firstName, middleName, lastName, suffix,
+                    facultyId, department, sex, birthdate,
+                    mobileNumber, cityTown, homeAddress, selfDescription,
+                    adminId
+                ]
+            );
+        }
+
+        // Refresh req.user with latest profile fields
+        const [[updatedUser]] = await db.query(
+            `SELECT first_name, middle_name, last_name, suffix,
+                    faculty_id, department, sex, birthdate,
+                    mobile_number, city_town, home_address,
+                    self_description, profile_pic
+             FROM users
+             WHERE user_id = ? AND role = 'Admin'`,
+            [adminId]
+        );
+        if (updatedUser) {
+            Object.assign(req.user, updatedUser);
+        }
+
+        await logActivity(
+            adminId,
+            'Admin',
+            'UPDATE_ADMIN_PROFILE',
+            `Updated own administrator profile (${firstName} ${lastName})${newPic ? ' including profile photo' : ''}`
+        );
+
+        if (isJson) {
+            return res.json({
+                success: true,
+                profile_pic: updatedUser ? updatedUser.profile_pic : (newPic || currentUser.profile_pic),
+                message: 'Profile updated successfully.'
+            });
+        }
+        return res.redirect('/admin/profile?updated=1');
+    } catch (err) {
+        console.error('❌ [POST /admin/profile/update]', err);
+        return fail(500, 'Failed to update administrator profile.');
+    }
+});
+
+// POST /admin/profile/change-password
+router.post('/profile/change-password', requireAdmin, adminPasswordChangeLimiter, async (req, res) => {
+    try {
+        const adminId = req.user.user_id;
+        const {
+            current_password,
+            new_password,
+            confirm_password
+        } = req.body || {};
+
+        const [[userRow]] = await db.query(
+            `SELECT user_id, email, first_name, middle_name, last_name, password
+             FROM users
+             WHERE user_id = ? AND role = 'Admin'`,
+            [adminId]
+        );
+
+        if (!userRow) {
+            return res.status(404).json({ success: false, error: 'Administrator account not found.' });
+        }
+
+        // Verify current password when the account already has a password hash
+        if (userRow.password && String(userRow.password).trim() !== '') {
+            if (typeof current_password !== 'string' || current_password.length === 0) {
+                return res.status(400).json({ success: false, error: 'Current password is required.' });
+            }
+            const matchesCurrent = await bcrypt.compare(current_password, userRow.password);
+            if (!matchesCurrent) {
+                return res.status(400).json({ success: false, error: 'Current password is incorrect.' });
+            }
+        }
+
+        // Enforce strict LMS password policy
+        const validation = validateAccountPassword({
+            password: new_password,
+            confirmPassword: confirm_password,
+            email: userRow.email || '',
+            firstName: userRow.first_name || '',
+            lastName: userRow.last_name || '',
+            middleName: userRow.middle_name || ''
+        });
+
+        if (!validation.valid) {
+            return res.status(400).json({
+                success: false,
+                error: validation.error,
+                errors: validation.errors
+            });
+        }
+
+        // Prevent password reuse
+        if (await isReusingCurrentPassword(new_password, userRow.password)) {
+            return res.status(400).json({
+                success: false,
+                error: 'New password must be different from your current password.'
+            });
+        }
+
+        const hashedPassword = await bcrypt.hash(new_password, 10);
+        await db.query(
+            `UPDATE users SET password = ? WHERE user_id = ? AND role = 'Admin'`,
+            [hashedPassword, adminId]
+        );
+
+        await logActivity(
+            adminId,
+            'Admin',
+            'CHANGE_OWN_PASSWORD',
+            'Administrator updated own account password'
+        );
+
+        return res.json({
+            success: true,
+            message: 'Password updated successfully.'
+        });
+    } catch (err) {
+        console.error('❌ [POST /admin/profile/change-password]', err);
+        return res.status(500).json({ success: false, error: 'Failed to update password. Please try again.' });
+    }
+});
+
+// GET /admin/api/profile/activity
+router.get('/api/profile/activity', requireAdmin, async (req, res) => {
+    try {
+        const rawLimit = parseInt(req.query.limit, 10);
+        const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 50) : 25;
+
+        const [logs] = await db.query(
+            `SELECT log_id, actor_role, action, description, created_at
+             FROM activity_logs
+             WHERE actor_id = ?
+             ORDER BY created_at DESC
+             LIMIT ?`,
+            [req.user.user_id, limit]
+        );
+
+        return res.json({
+            success: true,
+            logs: logs || []
+        });
+    } catch (err) {
+        console.error('❌ [GET /admin/api/profile/activity]', err);
+        return res.status(500).json({ success: false, error: 'Failed to load activity log.', logs: [] });
     }
 });
 

@@ -235,6 +235,61 @@
                 if (sidebar) sidebar.classList.remove('tree-nav-initial-load');
             }, 80);
         });
+
+        // 10. Hover prefetch for Admin Profile link inside header dropdown
+        const profileLink = document.querySelector('#userDropdown a[href="/admin/profile"]');
+        if (profileLink && !profileLink.dataset.prefetchBound) {
+            profileLink.dataset.prefetchBound = 'true';
+            profileLink.addEventListener('mouseenter', () => prefetchUrl('/admin/profile'), { passive: true });
+            profileLink.addEventListener('touchstart', () => prefetchUrl('/admin/profile'), { passive: true });
+        }
+    }
+
+    // 11. Standardized Admin Profile Dropdown Controller (Matches Student & Teacher Portals)
+    function closeUserMenu(restoreFocus) {
+        const dropdown = document.getElementById('userDropdown');
+        const btn = document.getElementById('userMenuBtn');
+        const chevron = document.getElementById('userMenuChevron');
+        if (dropdown && !dropdown.classList.contains('hidden')) {
+            dropdown.classList.add('hidden');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+            if (chevron) chevron.classList.remove('rotate-180');
+            if (restoreFocus && btn) btn.focus();
+        }
+    }
+
+    function toggleUserMenu(event) {
+        if (event) event.stopPropagation();
+        const dropdown = document.getElementById('userDropdown');
+        const btn = document.getElementById('userMenuBtn');
+        const chevron = document.getElementById('userMenuChevron');
+        if (!dropdown) return;
+        const isCurrentlyOpen = !dropdown.classList.contains('hidden');
+        dropdown.classList.toggle('hidden', isCurrentlyOpen);
+        if (btn) btn.setAttribute('aria-expanded', isCurrentlyOpen ? 'false' : 'true');
+        if (chevron) chevron.classList.toggle('rotate-180', !isCurrentlyOpen);
+    }
+
+    // Global outside-click and Escape-key handlers to close admin profile dropdown
+    if (!window.__adminUserDropdownBound) {
+        window.__adminUserDropdownBound = true;
+        window.addEventListener('click', function(e) {
+            const dropdown = document.getElementById('userDropdown');
+            const btn = document.getElementById('userMenuBtn');
+            if (dropdown && !dropdown.classList.contains('hidden')) {
+                const clickedBtn = btn && btn.contains(e.target);
+                const clickedMenu = dropdown.contains(e.target);
+                if (!clickedBtn && !clickedMenu) {
+                    closeUserMenu(false);
+                }
+            }
+        });
+
+        window.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeUserMenu(true);
+            }
+        });
     }
 
     // Auto-run on DOM Ready

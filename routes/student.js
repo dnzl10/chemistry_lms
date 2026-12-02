@@ -1073,11 +1073,36 @@ const profilePicUpload = multer({
     }
 });
 
+// Pre-upload role isolation guard for student self-profile updates
+function requireStudentProfileAccess(req, res, next) {
+    if (!req.isAuthenticated || !req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    if (req.user.role !== 'Student') {
+        return res.status(403).json({
+            success: false,
+            error: 'Forbidden: Student profile endpoint only.'
+        });
+    }
+    return next();
+}
+
 // Route para sa View Profile
 router.get('/profile', async (req, res) => {
     // 1. Siguraduhin na ang user ay logged in (Passport.js usually uses req.user)
-    if (!req.isAuthenticated()) {
+    if (!req.isAuthenticated() || !req.user) {
         return res.redirect('/login');
+    }
+
+    // Role isolation: route Admin and Teacher accounts to their dedicated profile portals
+    if (req.user.role === 'Admin') {
+        return res.redirect('/admin/profile');
+    }
+    if (req.user.role === 'Teacher') {
+        return res.redirect('/teacher/profile');
+    }
+    if (req.user.role !== 'Student') {
+        return res.status(403).send('Forbidden: Student profile access only.');
     }
 
     try {
@@ -1126,9 +1151,7 @@ router.get('/profile', async (req, res) => {
 // Updates editable user fields + optional profile picture upload.
 // Uses multipart/form-data (FormData from frontend).
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/update-profile', profilePicUpload.single('profile_pic'), async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).json({ error: 'Unauthorized' });
-
+router.post('/update-profile', requireStudentProfileAccess, profilePicUpload.single('profile_pic'), async (req, res) => {
     const userId = req.user.user_id;
     const {
         pic_description,
@@ -1167,7 +1190,7 @@ router.post('/update-profile', profilePicUpload.single('profile_pic'), async (re
                      home_address     = ?,
                      alternative_name = ?,
                      interests        = ?
-                 WHERE user_id = ?`,
+                 WHERE user_id = ? AND role = 'Student'`,
                 [newPic, pic_description || null, self_description || null,
                     city_town || null, mobile_number || null, home_address || null,
                     alternative_name || null, interests || null, userId]
@@ -1182,7 +1205,7 @@ router.post('/update-profile', profilePicUpload.single('profile_pic'), async (re
                      home_address     = ?,
                      alternative_name = ?,
                      interests        = ?
-                 WHERE user_id = ?`,
+                 WHERE user_id = ? AND role = 'Student'`,
                 [pic_description || null, self_description || null, city_town || null,
                 mobile_number || null, home_address || null,
                 alternative_name || null, interests || null, userId]
