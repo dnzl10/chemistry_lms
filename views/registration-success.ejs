@@ -113,7 +113,27 @@
         <!-- ========================================== -->
         <!-- DATA PRIVACY CONSENT SECTION               -->
         <!-- ========================================== -->
-        <section id="privacyConsentSection" class="bg-white rounded-3xl p-6 sm:p-10 shadow-2xl shadow-black/40 border border-white/20 mb-8 transition-all duration-300">
+        <%
+            const safeConsentCtx = (typeof consentContext !== 'undefined' && consentContext) ? consentContext : {
+                isStudent: Boolean(user && user.role === 'Student'),
+                age: null,
+                isMinor: false,
+                needsBirthdateInput: Boolean(user && user.role === 'Student' && !user.birthdate),
+                requiresGuardianConsent: false
+            };
+            const safeNormalizedDob = (typeof normalizedBirthdate !== 'undefined' && normalizedBirthdate)
+                ? normalizedBirthdate
+                : (user && user.birthdate ? String(user.birthdate).slice(0, 10) : '');
+        %>
+        <section
+            id="privacyConsentSection"
+            data-role="<%= user.role || '' %>"
+            data-birthdate="<%= safeNormalizedDob %>"
+            data-is-student="<%= safeConsentCtx.isStudent ? '1' : '0' %>"
+            data-is-minor="<%= safeConsentCtx.isMinor ? '1' : '0' %>"
+            data-needs-dob="<%= safeConsentCtx.needsBirthdateInput ? '1' : '0' %>"
+            class="bg-white rounded-3xl p-6 sm:p-10 shadow-2xl shadow-black/40 border border-white/20 mb-8 transition-all duration-300"
+        >
             <!-- Header of Consent Form -->
             <div class="text-center pb-6 mb-6 border-b border-slate-100">
                 <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-2">
@@ -230,6 +250,39 @@
                     Please review and check the required boxes below to proceed with your registration:
                 </p>
 
+                <% if (safeConsentCtx.isStudent && safeConsentCtx.needsBirthdateInput) { %>
+                    <!-- Dynamic Age Verification for Students Whose Invite Had No Birthdate -->
+                    <div id="consentDobWrapper" class="p-3.5 sm:p-4 rounded-xl bg-white border border-indigo-200/90 transition-all">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                            <label for="consentBirthdate" class="text-xs sm:text-sm font-extrabold text-slate-900">
+                                Confirm Your Date of Birth
+                                <span class="text-rose-600 font-black text-xs uppercase bg-rose-50 px-2 py-0.5 rounded border border-rose-200 ml-1">Required</span>
+                            </label>
+                            <span id="consentAgeStatus" class="hidden text-[11px] font-bold px-2.5 py-0.5 rounded-full border"></span>
+                        </div>
+                        <p class="text-[11px] sm:text-xs text-slate-500 mb-2.5">
+                            Used to determine whether Parent/Guardian consent is required under the Data Privacy Act (students under 18 years old).
+                        </p>
+                        <input
+                            type="date"
+                            id="consentBirthdate"
+                            value=""
+                            onchange="handleConsentBirthdateChange()"
+                            oninput="handleConsentBirthdateChange()"
+                            class="w-full sm:max-w-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-sm text-slate-800 bg-white"
+                        >
+                    </div>
+                <% } else if (safeConsentCtx.isStudent && safeConsentCtx.isMinor) { %>
+                    <!-- Pre-Determined Minor Notice -->
+                    <div id="minorDetectedNotice" class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5">
+                        <i class="fas fa-user-shield text-amber-600 mt-0.5 flex-shrink-0"></i>
+                        <span>
+                            <strong>Minor Account Detected<% if (safeConsentCtx.age !== null) { %> (Age <%= safeConsentCtx.age %>)<% } %>:</strong>
+                            Because this student account is under 18 years old, Parent or Legal Guardian consent is required below.
+                        </span>
+                    </div>
+                <% } %>
+
                 <!-- Checkbox 1: General Consent (Required) -->
                 <label id="labelConsentGeneral" class="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-indigo-400 transition-all select-none">
                     <input type="checkbox" id="consentGeneral" class="mt-1 w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer flex-shrink-0" onchange="clearConsentError()">
@@ -252,23 +305,25 @@
                     </div>
                 </label>
 
-                <!-- Checkbox 3: Parent/Guardian Consent (Optional / Under 18) -->
-                <label id="labelConsentGuardian" class="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-indigo-400 transition-all select-none">
-                    <input type="checkbox" id="consentGuardian" class="mt-1 w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer flex-shrink-0">
-                    <div class="text-xs sm:text-sm leading-relaxed text-slate-700">
-                        <span class="font-bold text-slate-800 block mb-0.5">
-                            Parent/Guardian Consent <span class="text-slate-500 font-normal text-xs bg-slate-100 px-2 py-0.5 rounded border border-slate-200 ml-1">If student is under 18 years old</span>
-                        </span>
-                        <em>"I am the parent or legal guardian of the registering student, and I authorize the implementation of this data privacy consent for their LMS account."</em>
-                    </div>
-                </label>
+                <% if (safeConsentCtx.isStudent && (safeConsentCtx.requiresGuardianConsent || safeConsentCtx.needsBirthdateInput)) { %>
+                    <!-- Checkbox 3: Parent/Guardian Consent (Rendered ONLY for Minor Students < 18, or dynamically revealed when DOB < 18) -->
+                    <label id="labelConsentGuardian" class="<%= safeConsentCtx.requiresGuardianConsent ? '' : 'hidden ' %>flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-indigo-400 transition-all select-none">
+                        <input type="checkbox" id="consentGuardian" class="mt-1 w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer flex-shrink-0" onchange="clearConsentError()">
+                        <div class="text-xs sm:text-sm leading-relaxed text-slate-700">
+                            <span class="font-extrabold text-slate-900 block mb-0.5">
+                                Parent/Guardian Consent <span class="text-rose-600 font-black text-xs uppercase bg-rose-50 px-2 py-0.5 rounded border border-rose-200 ml-1">Required (Under 18)</span>
+                            </span>
+                            <em>"I am the parent or legal guardian of the registering student, and I authorize the implementation of this data privacy consent for their LMS account."</em>
+                        </div>
+                    </label>
+                <% } %>
             </div>
 
             <!-- Error Banner if Unchecked -->
             <div id="consentErrorBanner" class="hidden mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-800 text-xs sm:text-sm flex items-start gap-3 shadow-sm">
                 <i class="fas fa-circle-exclamation text-rose-600 text-base flex-shrink-0 mt-0.5"></i>
-                <div class="flex-1 font-semibold leading-relaxed">
-                    You cannot proceed to set up your account without consenting to both required items (General Consent and Communications). Please check both required checkboxes to continue, or click "I Do Not Agree" to cancel and exit to login.
+                <div id="consentErrorText" class="flex-1 font-semibold leading-relaxed">
+                    You cannot proceed to set up your account without consenting to all required items. Please check all required checkboxes to continue, or click "I Do Not Agree" to cancel and exit to login.
                 </div>
             </div>
 
@@ -431,13 +486,30 @@
                         <!-- Birthdate -->
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5" for="inpBirthdate">
-                                Birthdate
+                                Birthdate <% if (safeConsentCtx.isStudent) { %><span class="text-rose-500">*</span><% } %>
                             </label>
                             <input type="date" name="birthdate" id="inpBirthdate"
-                                   value="<%= user.birthdate ? new Date(user.birthdate).toISOString().split('T')[0] : '' %>"
+                                   value="<%= safeNormalizedDob %>"
+                                   onchange="handleStep1BirthdateChange()"
                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 transition outline-none font-medium text-slate-800 bg-white">
+                            <p class="field-error hidden text-xs text-rose-500 mt-1 font-semibold">Please enter a valid date of birth.</p>
                         </div>
                     </div>
+
+                    <% if (safeConsentCtx.isStudent) { %>
+                        <!-- Guard banner if student changes birthdate in Step 1 to under 18 without guardian consent -->
+                        <div id="step1MinorConsentGuard" class="hidden mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-start gap-2.5">
+                                <i class="fas fa-user-shield text-amber-600 text-base mt-0.5 flex-shrink-0"></i>
+                                <span>
+                                    <strong>Parent/Guardian Consent Required:</strong> The birthdate you entered indicates you are under 18 years old. Please complete Parent/Guardian consent before finishing setup.
+                                </span>
+                            </div>
+                            <button type="button" onclick="returnToGuardianConsent()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs whitespace-nowrap transition flex-shrink-0">
+                                Complete Guardian Consent
+                            </button>
+                        </div>
+                    <% } %>
 
                     <!-- Collapsible Phonetics -->
                     <div class="mt-6 pt-5 border-t border-slate-100">
@@ -849,6 +921,7 @@
     </footer>
 
     <!-- INTERACTIVE STEP CONTROLLER SCRIPT -->
+    <script src="/js/age-consent-helper.js"></script>
     <script>
         let currentStep = 1;
         const totalSteps = 4;
@@ -919,6 +992,29 @@
                     isValid = false;
                 } else {
                     clearFieldError(lname);
+                }
+
+                if (userRole === 'Student') {
+                    const dobInput = document.getElementById('inpBirthdate');
+                    const dobVal = dobInput ? dobInput.value.trim() : '';
+                    const dobEval = (window.ElementaAgeConsent && dobVal)
+                        ? window.ElementaAgeConsent.evaluateGuardianRequirement({ role: userRole, birthdate: dobVal })
+                        : { age: null, requiresGuardianConsent: false };
+
+                    if (!dobVal || dobEval.age === null) {
+                        if (dobInput) showFieldError(dobInput);
+                        isValid = false;
+                    } else {
+                        if (dobInput) clearFieldError(dobInput);
+                        const guardianChecked = document.getElementById('inpDpaGuardian')?.value === '1';
+                        const guardBanner = document.getElementById('step1MinorConsentGuard');
+                        if (dobEval.requiresGuardianConsent && !guardianChecked) {
+                            if (guardBanner) guardBanner.classList.remove('hidden');
+                            isValid = false;
+                        } else if (guardBanner) {
+                            guardBanner.classList.add('hidden');
+                        }
+                    }
                 }
             } else if (step === 2) {
                 if (userRole === 'Student') {
@@ -1111,35 +1207,213 @@
         });
 
         // ==========================================
-        // DATA PRIVACY ACT CONSENT LOGIC
+        // DATA PRIVACY ACT CONSENT LOGIC (AGE-AWARE)
         // ==========================================
+        function getActiveConsentBirthdate() {
+            const section = document.getElementById('privacyConsentSection');
+            const consentDobInput = document.getElementById('consentBirthdate');
+            const step1DobInput = document.getElementById('inpBirthdate');
+
+            if (consentDobInput && consentDobInput.value.trim()) {
+                return consentDobInput.value.trim();
+            }
+            if (step1DobInput && step1DobInput.value.trim()) {
+                return step1DobInput.value.trim();
+            }
+            return section ? (section.dataset.birthdate || '') : '';
+        }
+
+        function getLiveConsentContext() {
+            const activeDob = getActiveConsentBirthdate();
+            if (window.ElementaAgeConsent) {
+                return window.ElementaAgeConsent.evaluateGuardianRequirement({
+                    role: userRole,
+                    birthdate: activeDob
+                });
+            }
+            const section = document.getElementById('privacyConsentSection');
+            const isMinor = section && section.dataset.isMinor === '1';
+            const isStudent = userRole === 'Student';
+            return {
+                isStudent,
+                age: null,
+                isMinor,
+                needsBirthdateInput: isStudent && !activeDob,
+                requiresGuardianConsent: isStudent && isMinor
+            };
+        }
+
+        function ensureGuardianCheckboxRendered() {
+            let labelGuardian = document.getElementById('labelConsentGuardian');
+            if (labelGuardian) return labelGuardian;
+
+            // Dynamically create guardian checkbox if a previously-adult student edited Step 1 DOB to under 18
+            const labelComms = document.getElementById('labelConsentComms');
+            if (!labelComms || !labelComms.parentElement) return null;
+
+            labelGuardian = document.createElement('label');
+            labelGuardian.id = 'labelConsentGuardian';
+            labelGuardian.className = 'flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-indigo-400 transition-all select-none';
+            labelGuardian.innerHTML = `
+                <input type="checkbox" id="consentGuardian" class="mt-1 w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer flex-shrink-0" onchange="clearConsentError()">
+                <div class="text-xs sm:text-sm leading-relaxed text-slate-700">
+                    <span class="font-extrabold text-slate-900 block mb-0.5">
+                        Parent/Guardian Consent <span class="text-rose-600 font-black text-xs uppercase bg-rose-50 px-2 py-0.5 rounded border border-rose-200 ml-1">Required (Under 18)</span>
+                    </span>
+                    <em>"I am the parent or legal guardian of the registering student, and I authorize the implementation of this data privacy consent for their LMS account."</em>
+                </div>
+            `;
+            labelComms.parentElement.appendChild(labelGuardian);
+            return labelGuardian;
+        }
+
+        function handleConsentBirthdateChange() {
+            clearConsentError();
+            const consentDobInput = document.getElementById('consentBirthdate');
+            const ageStatusBadge = document.getElementById('consentAgeStatus');
+            const labelGuardian = document.getElementById('labelConsentGuardian');
+            const guardianCheckbox = document.getElementById('consentGuardian');
+            const step1DobInput = document.getElementById('inpBirthdate');
+
+            const dobVal = consentDobInput ? consentDobInput.value.trim() : '';
+            if (step1DobInput && dobVal) {
+                step1DobInput.value = dobVal;
+                clearFieldError(step1DobInput);
+            }
+
+            if (!dobVal) {
+                if (ageStatusBadge) ageStatusBadge.classList.add('hidden');
+                if (labelGuardian) labelGuardian.classList.add('hidden');
+                if (guardianCheckbox) guardianCheckbox.checked = false;
+                return;
+            }
+
+            const ctx = getLiveConsentContext();
+            if (ctx.age === null) {
+                if (ageStatusBadge) {
+                    ageStatusBadge.textContent = 'Invalid birth date';
+                    ageStatusBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200';
+                }
+                if (labelGuardian) labelGuardian.classList.add('hidden');
+                if (guardianCheckbox) guardianCheckbox.checked = false;
+                return;
+            }
+
+            if (ctx.requiresGuardianConsent) {
+                if (ageStatusBadge) {
+                    ageStatusBadge.textContent = `Age ${ctx.age} • Parent/Guardian consent required`;
+                    ageStatusBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-300';
+                }
+                if (labelGuardian) labelGuardian.classList.remove('hidden');
+            } else {
+                if (ageStatusBadge) {
+                    ageStatusBadge.textContent = `Age ${ctx.age} • Adult student verified`;
+                    ageStatusBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200';
+                }
+                if (labelGuardian) labelGuardian.classList.add('hidden');
+                if (guardianCheckbox) guardianCheckbox.checked = false;
+            }
+        }
+
+        function handleStep1BirthdateChange() {
+            if (userRole !== 'Student') return;
+            const dobInput = document.getElementById('inpBirthdate');
+            const guardBanner = document.getElementById('step1MinorConsentGuard');
+            if (!dobInput) return;
+
+            const dobVal = dobInput.value.trim();
+            const ctx = window.ElementaAgeConsent
+                ? window.ElementaAgeConsent.evaluateGuardianRequirement({ role: userRole, birthdate: dobVal })
+                : { age: null, requiresGuardianConsent: false };
+
+            if (dobVal && ctx.age !== null) {
+                clearFieldError(dobInput);
+            }
+
+            const guardianGranted = document.getElementById('inpDpaGuardian')?.value === '1';
+            if (ctx.requiresGuardianConsent && !guardianGranted) {
+                if (guardBanner) guardBanner.classList.remove('hidden');
+            } else if (guardBanner) {
+                guardBanner.classList.add('hidden');
+            }
+        }
+
+        function returnToGuardianConsent() {
+            const labelGuardian = ensureGuardianCheckboxRendered();
+            if (labelGuardian) labelGuardian.classList.remove('hidden');
+
+            document.getElementById('registrationTimelineNav').classList.add('hidden');
+            document.getElementById('onboardingMain').classList.add('hidden');
+            document.getElementById('privacyConsentSection').classList.remove('hidden');
+
+            const badgeText = document.getElementById('headerStageBadgeText');
+            if (badgeText) badgeText.innerText = 'Step 1 of 2 • Data Privacy Consent';
+
+            const guardBanner = document.getElementById('step1MinorConsentGuard');
+            if (guardBanner) guardBanner.classList.add('hidden');
+
+            if (labelGuardian) {
+                labelGuardian.classList.add('ring-2', 'ring-amber-400', 'bg-amber-50/40');
+                labelGuardian.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
         function clearConsentError() {
             const errorBanner = document.getElementById('consentErrorBanner');
             if (errorBanner) errorBanner.classList.add('hidden');
-            const labelGeneral = document.getElementById('labelConsentGeneral');
-            const labelComms = document.getElementById('labelConsentComms');
-            if (labelGeneral) labelGeneral.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-50/50');
-            if (labelComms) labelComms.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+            ['labelConsentGeneral', 'labelConsentComms', 'labelConsentGuardian', 'consentDobWrapper'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.remove('ring-2', 'ring-rose-500', 'ring-amber-400', 'bg-rose-50/50', 'bg-amber-50/40');
+            });
         }
 
         function submitConsent() {
             const general = document.getElementById('consentGeneral').checked;
             const comms   = document.getElementById('consentComms').checked;
-            const guardian = document.getElementById('consentGuardian').checked;
+            const guardianEl = document.getElementById('consentGuardian');
+            const guardian = guardianEl ? guardianEl.checked : false;
             const errorBanner = document.getElementById('consentErrorBanner');
+            const errorText = document.getElementById('consentErrorText');
             const labelGeneral = document.getElementById('labelConsentGeneral');
             const labelComms = document.getElementById('labelConsentComms');
+            const labelGuardian = document.getElementById('labelConsentGuardian');
+            const dobWrapper = document.getElementById('consentDobWrapper');
+            const consentDobInput = document.getElementById('consentBirthdate');
 
             clearConsentError();
 
-            // Both required checkboxes must be checked
-            if (!general || !comms) {
+            const ctx = getLiveConsentContext();
+
+            // If student has no birthdate yet, require DOB verification first (without triggering Decline modal)
+            if (ctx.isStudent && ctx.needsBirthdateInput) {
+                if (dobWrapper) dobWrapper.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+                if (errorText) {
+                    errorText.textContent = 'Please enter a valid date of birth first so we can verify whether Parent/Guardian consent is required.';
+                }
+                if (errorBanner) errorBanner.classList.remove('hidden');
+                if (consentDobInput) consentDobInput.focus();
+                return;
+            }
+
+            const needsGuardian = ctx.requiresGuardianConsent;
+
+            // All applicable required checkboxes must be checked
+            if (!general || !comms || (needsGuardian && !guardian)) {
                 if (!general && labelGeneral) labelGeneral.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50/50');
                 if (!comms && labelComms) labelComms.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+                if (needsGuardian && !guardian && labelGuardian) {
+                    labelGuardian.classList.remove('hidden');
+                    labelGuardian.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50/50');
+                }
 
+                if (errorText) {
+                    errorText.textContent = needsGuardian
+                        ? 'Because this student account is under 18 years old, all three required items (General Consent, Communications, and Parent/Guardian Consent) must be checked to proceed, or click "I Do Not Agree" to exit to login.'
+                        : 'You cannot proceed to set up your account without consenting to both required items (General Consent and Communications). Please check both required checkboxes to continue, or click "I Do Not Agree" to cancel and exit to login.';
+                }
                 if (errorBanner) errorBanner.classList.remove('hidden');
 
-                // User prompt requirement: If unchecked or either 1 is unchecked, student will not proceed and system will confirm if student does not agree and will be redirected to login page
+                // User prompt requirement: If unchecked, confirm if user does not agree and redirect to login page
                 promptDeclineConsent();
                 return;
             }
@@ -1147,8 +1421,16 @@
             // Record consent in hidden inputs
             document.getElementById('inpDpaGeneral').value = '1';
             document.getElementById('inpDpaComms').value = '1';
-            document.getElementById('inpDpaGuardian').value = guardian ? '1' : '0';
+            document.getElementById('inpDpaGuardian').value = (needsGuardian && guardian) ? '1' : '0';
             document.getElementById('inpDpaTimestamp').value = new Date().toISOString();
+
+            // Sync verified birthdate into Step 1 if collected during consent
+            const step1DobInput = document.getElementById('inpBirthdate');
+            if (consentDobInput && consentDobInput.value.trim() && step1DobInput) {
+                step1DobInput.value = consentDobInput.value.trim();
+            }
+            const guardBanner = document.getElementById('step1MinorConsentGuard');
+            if (guardBanner) guardBanner.classList.add('hidden');
 
             // Transition UI: Hide consent section, show timeline & onboarding form
             document.getElementById('privacyConsentSection').classList.add('hidden');

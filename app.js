@@ -17,6 +17,11 @@ const {
     validateAccountPassword,
     isReusingCurrentPassword
 } = require('./utils/passwordPolicyHelper');
+const {
+    normalizeBirthdate,
+    evaluateGuardianRequirement,
+    validateDpaConsentSubmission
+} = require('./utils/ageConsentHelper');
 
 const passwordSetupLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -521,10 +526,16 @@ app.get('/registration-success', async (req, res) => {
                 console.warn("[QRCode Generation Warning]", qrErr.message);
             }
         }
+        const consentContext = evaluateGuardianRequirement({
+            role: currentUser.role,
+            birthdate: currentUser.birthdate
+        });
         res.render('registration-success', {
             user: currentUser,
             email: currentUser.email,
             qrCodeData,
+            normalizedBirthdate: consentContext.birthdateNormalized || '',
+            consentContext,
             errorMessage: req.query.error || null
         });
     } catch (err) {
@@ -963,11 +974,28 @@ app.post('/finalize-profile', (req, res) => {
             lrn_number, grade_level, section, strand,
             faculty_id, department,
             city_town, self_description, fname_phonetic, mname_phonetic, lname_phonetic, 
-            alt_name, interests, mobile, address, pic_description, remove_avatar
+            alt_name, interests, mobile, address, pic_description, remove_avatar,
+            dpa_consent_general, dpa_consent_comms, dpa_consent_guardian, dpa_consent_timestamp
         } = req.body;
         
         const userId = req.user.user_id;
         const userRole = req.user.role;
+
+        // Server-side Data Privacy Act (DPA) & Age-Aware Minor Guardian Consent enforcement
+        const effectiveBirthdate = (birthdate && birthdate.trim()) ? birthdate.trim() : req.user.birthdate;
+        const consentValidation = validateDpaConsentSubmission({
+            role: userRole,
+            birthdate: effectiveBirthdate,
+            dpaGeneral: dpa_consent_general,
+            dpaComms: dpa_consent_comms,
+            dpaGuardian: dpa_consent_guardian
+        });
+
+        if (!consentValidation.valid) {
+            return res.redirect('/registration-success?error=' + encodeURIComponent(consentValidation.error));
+        }
+
+        const safeBirthdate = normalizeBirthdate(effectiveBirthdate);
 
         try {
             // Check LRN uniqueness if submitted for Student
@@ -1034,7 +1062,7 @@ app.post('/finalize-profile', (req, res) => {
                 last_name && last_name.trim() ? last_name.trim() : null,
                 suffix && suffix.trim() ? suffix.trim() : null,
                 sex && sex.trim() ? sex.trim() : null,
-                birthdate && birthdate.trim() ? birthdate.trim() : null,
+                safeBirthdate,
                 (userRole === 'Student' && lrn_number && lrn_number.trim()) ? lrn_number.trim() : (req.user.lrn_number || null),
                 (userRole === 'Student' && grade_level && grade_level.trim()) ? grade_level.trim() : (req.user.grade_level || null),
                 (userRole === 'Student' && section && section.trim()) ? section.trim() : (req.user.section || null),
