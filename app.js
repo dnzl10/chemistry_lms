@@ -12,6 +12,35 @@ const multer = require('multer');
 const path = require('path');
 const QRCode = require('qrcode');
 const fs = require('fs');
+const rateLimit = require('express-rate-limit');
+const {
+    validateAccountPassword,
+    isReusingCurrentPassword
+} = require('./utils/passwordPolicyHelper');
+
+const passwordSetupLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+        const mode = req.path === '/reset-password' ? 'reset' : 'setup';
+        return res.status(429).render('setup-profile', {
+            email: (req.body && req.body.email) || '',
+            token: (req.body && req.body.token) || '',
+            mode,
+            firstName: '',
+            lastName: '',
+            middleName: '',
+            error: 'Too many password setup attempts. Please wait 15 minutes and try again.'
+        });
+    },
+    keyGenerator: (req) => {
+        return req.body && req.body.email
+            ? String(req.body.email).trim().toLowerCase() + '_pwsetup_ratelimit'
+            : 'unknown_pwsetup_ratelimit';
+    }
+});
 
 
 const app = express();
@@ -214,9 +243,15 @@ passport.deserializeUser(async (obj, done) => {
 app.get('/setup-profile', async (req, res) => {
     const { token, email } = req.query;
 
+    if (!token || !email) {
+        return res.status(400).send("Invalid or expired invitation link.");
+    }
+
     try {
         const [invitations] = await db.query(
-            "SELECT * FROM account_invitations WHERE email = ? AND token = ? AND is_used = 0",
+            `SELECT * FROM account_invitations
+             WHERE email = ? AND token = ? AND is_used = 0
+             AND role IN ('Admin', 'Teacher', 'Student')`,
             [email, token]
         );
 
@@ -224,10 +259,21 @@ app.get('/setup-profile', async (req, res) => {
             return res.send("Invalid or expired invitation link.");
         }
 
+        let prefill = {};
+        try {
+            if (invitations[0].prefill_data) prefill = JSON.parse(invitations[0].prefill_data);
+        } catch (_) {
+            console.warn("Could not parse prefill_data on GET /setup-profile for:", email);
+        }
+
         res.render('setup-profile', {
             email: email,
             token: token,
-            mode: 'setup'
+            mode: 'setup',
+            firstName: prefill.firstName || '',
+            lastName: prefill.lastName || '',
+            middleName: prefill.middleName || '',
+            error: null
         });
 
     } catch (err) {
@@ -237,11 +283,11 @@ app.get('/setup-profile', async (req, res) => {
 });
 
 // POST /setup-profile
-app.post('/setup-profile', async (req, res) => {
+app.post('/setup-profile', passwordSetupLimiter, async (req, res) => {
     const { email, password, confirm_password, token } = req.body;
 
-    if (password !== confirm_password) {
-        return res.status(400).send("Passwords do not match.");
+    if (!token || !email) {
+        return res.status(400).send("Invalid or expired invitation.");
     }
 
     try {
@@ -270,6 +316,28 @@ app.post('/setup-profile', async (req, res) => {
             if (inv.prefill_data) prefill = JSON.parse(inv.prefill_data);
         } catch (_) {
             console.warn("Could not parse prefill_data for:", email);
+        }
+
+        // Strict server-side password policy enforcement (never consumes invitation on failure)
+        const validation = validateAccountPassword({
+            password,
+            confirmPassword: confirm_password,
+            email,
+            firstName: prefill.firstName || '',
+            lastName: prefill.lastName || '',
+            middleName: prefill.middleName || ''
+        });
+
+        if (!validation.valid) {
+            return res.status(400).render('setup-profile', {
+                email: email,
+                token: token,
+                mode: 'setup',
+                firstName: prefill.firstName || '',
+                lastName: prefill.lastName || '',
+                middleName: prefill.middleName || '',
+                error: validation.error
+            });
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
@@ -485,7 +553,21 @@ app.get('/reset-password', async (req, res) => {
             return res.send("This reset link is invalid or has already expired. Please ask your administrator to send a new one.");
         }
 
-        res.render('setup-profile', { email, token, mode: 'reset' });
+        const [users] = await db.query(
+            `SELECT first_name, last_name, middle_name FROM users WHERE email = ? LIMIT 1`,
+            [email]
+        );
+        const existingUser = users[0] || {};
+
+        res.render('setup-profile', {
+            email,
+            token,
+            mode: 'reset',
+            firstName: existingUser.first_name || '',
+            lastName: existingUser.last_name || '',
+            middleName: existingUser.middle_name || '',
+            error: null
+        });
 
     } catch (err) {
         console.error('[GET /reset-password]', err);
@@ -494,11 +576,11 @@ app.get('/reset-password', async (req, res) => {
 });
 
 // POST /reset-password
-app.post('/reset-password', async (req, res) => {
+app.post('/reset-password', passwordSetupLimiter, async (req, res) => {
     const { email, token, password, confirm_password } = req.body;
 
-    if (password !== confirm_password) {
-        return res.status(400).send("Passwords do not match.");
+    if (!token || !email) {
+        return res.status(400).send("Invalid reset link.");
     }
 
     try {
@@ -511,6 +593,51 @@ app.post('/reset-password', async (req, res) => {
 
         if (rows.length === 0) {
             return res.send("This reset link is invalid or has already expired.");
+        }
+
+        const [users] = await db.query(
+            `SELECT first_name, last_name, middle_name, password_hash FROM users WHERE email = ? LIMIT 1`,
+            [email]
+        );
+        const existingUser = users[0] || {};
+        const firstName  = existingUser.first_name || '';
+        const lastName   = existingUser.last_name || '';
+        const middleName = existingUser.middle_name || '';
+
+        // Strict server-side password policy enforcement (never consumes reset token on failure)
+        const validation = validateAccountPassword({
+            password,
+            confirmPassword: confirm_password,
+            email,
+            firstName,
+            lastName,
+            middleName
+        });
+
+        if (!validation.valid) {
+            return res.status(400).render('setup-profile', {
+                email,
+                token,
+                mode: 'reset',
+                firstName,
+                lastName,
+                middleName,
+                error: validation.error
+            });
+        }
+
+        // Prevent reusing the exact same existing password
+        const reused = await isReusingCurrentPassword(password, existingUser.password_hash);
+        if (reused) {
+            return res.status(400).render('setup-profile', {
+                email,
+                token,
+                mode: 'reset',
+                firstName,
+                lastName,
+                middleName,
+                error: 'Your new password must be different from your current password.'
+            });
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
@@ -640,7 +767,6 @@ app.get('/login', (req, res) => {
 });
 
 // 2. Manual Login Logic (Email & Password)
-const rateLimit = require('express-rate-limit');
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 5,
