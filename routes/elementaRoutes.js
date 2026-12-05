@@ -21,6 +21,33 @@ const academicHelper = require('../utils/academicHelper');
 
 const API_SECRET = process.env.ELEMENTA_API_SECRET || 'ELEMENTA_SECURE_HMAC_KEY_2026';
 
+const ALLOWED_FAILURE_TYPES = new Set([
+    'WrongElement',
+    'WrongNumber',
+    'WrongUnit',
+    'WrongConfig',
+    'WrongVerification',
+    'Timeout',
+    'GlobalTimeout',
+    'StudentStopped',
+    'Other'
+]);
+
+function sanitizeFailureType(raw) {
+    if (raw === null || raw === undefined) return null;
+    const str = String(raw).trim();
+    if (!str) return null;
+    return ALLOWED_FAILURE_TYPES.has(str) ? str : 'Other';
+}
+
+function isEnumTruncationError(err) {
+    if (!err) return false;
+    return err.errno === 1265 ||
+        err.code === 'WARN_DATA_TRUNCATED' ||
+        err.code === 'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD' ||
+        /failure_type/i.test(String(err.message || ''));
+}
+
 // In-memory queue of pending remote proctor commands for arcade cabinets/kiosks
 // Map: kiosk_id -> { action: 'PAUSE' | 'RESUME', teacher_name: string, issued_at: Date }
 const kioskCommandQueue = new Map();
@@ -1017,22 +1044,34 @@ router.post('/attempt', verifyCabinetSignature, async (req, res) => {
             }
         }
 
-        const [result] = await pool.query(
-            `INSERT INTO elementa_customer_attempts
+        const normalizedFailureType = sanitizeFailureType(failure_type);
+        const attemptSql = `INSERT INTO elementa_customer_attempts
                 (run_id, customer_index, customer_id_ref, question_id, machine_used,
                  question_snapshot, correct_answer, player_answer,
                  is_correct, is_timeout, time_given_s, time_remaining_s,
                  response_time_s, points_awarded, combo_at_answer, failure_type,
                  level_number, hesitation_score, scaffolding_used, attempted_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-            [
-                run_id, customer_index, customer_id_ref, resolvedQuestionId, machine_used,
-                question_snapshot, correct_answer, player_answer,
-                is_correct ? 1 : 0, is_timeout ? 1 : 0, time_given_s, time_remaining_s,
-                response_time_s, points_awarded, combo_at_answer, failure_type,
-                level_number, hesitation_score, scaffolding_used
-            ]
-        );
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`;
+        const buildAttemptParams = (ft) => [
+            run_id, customer_index, customer_id_ref, resolvedQuestionId, machine_used,
+            question_snapshot, correct_answer, player_answer,
+            is_correct ? 1 : 0, is_timeout ? 1 : 0, time_given_s, time_remaining_s,
+            response_time_s, points_awarded, combo_at_answer, ft,
+            level_number, hesitation_score, scaffolding_used
+        ];
+
+        let result;
+        try {
+            [result] = await pool.query(attemptSql, buildAttemptParams(normalizedFailureType));
+        } catch (insertErr) {
+            // Resilient fallback if an unmigrated database ENUM rejects newer values
+            if (normalizedFailureType && normalizedFailureType !== 'Other' && isEnumTruncationError(insertErr)) {
+                console.warn(`[POST /attempt] Falling back failure_type '${normalizedFailureType}' -> 'Other'`);
+                [result] = await pool.query(attemptSql, buildAttemptParams('Other'));
+            } else {
+                throw insertErr;
+            }
+        }
 
         res.json({ success: true, attempt_id: result.insertId });
     } catch (err) {
@@ -1208,22 +1247,30 @@ router.post('/sync-spool', verifyCabinetSignature, async (req, res) => {
                         if (matchedQ) resolvedQId = matchedQ.question_id;
                     } catch (e) {}
                 }
-                await pool.query(
-                    `INSERT INTO elementa_customer_attempts
+                const spoolFailureType = sanitizeFailureType(d.failure_type);
+                const spoolAttemptSql = `INSERT INTO elementa_customer_attempts
                         (run_id, customer_index, customer_id_ref, question_id, machine_used,
                          question_snapshot, correct_answer, player_answer,
                          is_correct, is_timeout, time_given_s, time_remaining_s,
                          response_time_s, points_awarded, combo_at_answer, failure_type,
                          level_number, attempted_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-                    [
-                        d.run_id, d.customer_index, d.customer_id_ref, resolvedQId, d.machine_used,
-                        d.question_snapshot, d.correct_answer, d.player_answer,
-                        d.is_correct ? 1 : 0, d.is_timeout ? 1 : 0, d.time_given_s, d.time_remaining_s,
-                        d.response_time_s, d.points_awarded, d.combo_at_answer, d.failure_type,
-                        d.level_number
-                    ]
-                );
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`;
+                const buildSpoolParams = (ft) => [
+                    d.run_id, d.customer_index, d.customer_id_ref, resolvedQId, d.machine_used,
+                    d.question_snapshot, d.correct_answer, d.player_answer,
+                    d.is_correct ? 1 : 0, d.is_timeout ? 1 : 0, d.time_given_s, d.time_remaining_s,
+                    d.response_time_s, d.points_awarded, d.combo_at_answer, ft,
+                    d.level_number
+                ];
+                try {
+                    await pool.query(spoolAttemptSql, buildSpoolParams(spoolFailureType));
+                } catch (spoolInsertErr) {
+                    if (spoolFailureType && spoolFailureType !== 'Other' && isEnumTruncationError(spoolInsertErr)) {
+                        await pool.query(spoolAttemptSql, buildSpoolParams('Other'));
+                    } else {
+                        throw spoolInsertErr;
+                    }
+                }
                 processed++;
             } else if (endpoint === '/click' && d.run_id && d.element_symbol) {
                 await pool.query(
@@ -1577,7 +1624,7 @@ router.get('/session/:session_id/review', async (req, res) => {
             `SELECT a.attempt_id, r.player_number, r.level_number, r.level_topic,
                     a.customer_index, a.machine_used, a.question_snapshot,
                     a.player_answer, a.correct_answer, a.is_correct,
-                    a.is_timeout, a.points_awarded, a.response_time_s, a.attempted_at
+                    a.is_timeout, a.failure_type, a.points_awarded, a.response_time_s, a.attempted_at
              FROM elementa_customer_attempts a
              JOIN elementa_level_runs r ON r.run_id = a.run_id
              WHERE r.session_id = ?
