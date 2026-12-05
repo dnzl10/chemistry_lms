@@ -1846,13 +1846,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     sub: e.event_title + (e.subject_name ? ' · ' + e.subject_name : ''),
                     time: fmtDate(e.event_date),
                     link: '/admin/academic_management', linkLabel: 'View'
-                })),
-                ...(d.pendingQuestions || []).map(q => ({
-                    icon: 'fas fa-robot', iconBg: 'bg-indigo-50', iconColor: 'text-indigo-500',
-                    title: 'AI Question Awaiting Approval',
-                    sub: (q.question_text || '').substring(0, 55) + ((q.question_text || '').length > 55 ? '…' : ''),
-                    time: '#' + q.question_id,
-                    link: '/admin/gaming_qbank', linkLabel: 'Review'
                 }))
             ];
 

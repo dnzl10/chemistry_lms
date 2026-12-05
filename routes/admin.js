@@ -389,19 +389,7 @@ router.get('/notifications', requireAdmin, async (req, res) => {
             ORDER BY created_at DESC LIMIT 10
         `);
 
-        // 6. Arcade questions pending approval
-        const [pendingQuestions] = await db.query(`
-            SELECT eq.question_id, eq.prompt AS question_text,
-                   COALESCE(s.subject_name, 'Chemistry') AS subject_name
-            FROM elementa_questions eq
-            LEFT JOIN topics t   ON t.topic_id   = eq.topic_id
-            LEFT JOIN quarters q ON q.quarter_id = t.quarter_id
-            LEFT JOIN subjects s ON s.subject_id = q.subject_id
-            WHERE eq.is_active = 1 AND eq.verification_status = 'Pending'
-            ORDER BY eq.question_id DESC LIMIT 10
-        `);
-
-        // 7. Active game sessions right now (Elementa Arcade Sessions)
+        // 6. Active game sessions right now (Elementa Arcade Sessions)
         const [activeSessions] = await db.query(`
             SELECT s.session_id, s.play_mode AS player_mode, s.started_at AS start_time,
                    CONCAT(u.first_name,' ',u.last_name) AS student_name,
@@ -413,7 +401,7 @@ router.get('/notifications', requireAdmin, async (req, res) => {
             ORDER BY s.started_at DESC LIMIT 10
         `);
 
-        // 8. New user registrations in last 24 hours
+        // 7. New user registrations in last 24 hours
         const [newUsers] = await db.query(`
             SELECT user_id, CONCAT(first_name,' ',last_name) AS full_name,
                    role, profile_pic, created_at
@@ -422,7 +410,7 @@ router.get('/notifications', requireAdmin, async (req, res) => {
             ORDER BY created_at DESC LIMIT 10
         `);
 
-        // 9. Enterprise Persistent Notifications for Admin
+        // 8. Enterprise Persistent Notifications for Admin
         const [persistentNotifs] = await db.query(`
             SELECT notification_id, title, message, target_url, priority, category, event_type, created_at, is_read
             FROM notifications
@@ -434,7 +422,7 @@ router.get('/notifications', requireAdmin, async (req, res) => {
 
         const total = expiredInvites.length + flaggedStudents.length +
                       lockedPastDue.length + overdueDeadlines.length +
-                      pendingQuestions.length + unreadPersistentCount;
+                      unreadPersistentCount;
 
         return res.json({
             success: true,
@@ -444,7 +432,7 @@ router.get('/notifications', requireAdmin, async (req, res) => {
             lockedPastDue,
             overdueDeadlines,
             pendingInvites,
-            pendingQuestions,
+            pendingQuestions: [],
             activeSessions,
             newUsers,
             persistentNotifs,
@@ -6285,9 +6273,6 @@ router.get(['/gaming_question_bank', '/gaming_qbank'], requireAdmin, async (req,
                 eq.is_active,
                 eq.teacher_id,
                 eq.verification_status,
-                eq.rejection_reason,
-                eq.verified_at,
-                CONCAT(vu.first_name, ' ', vu.last_name) AS verified_by_name,
                 CONCAT(tu.first_name, ' ', tu.last_name) AS teacher_name,
                 tu.role AS teacher_role,
                 t.topic_name,
@@ -6296,7 +6281,6 @@ router.get(['/gaming_question_bank', '/gaming_qbank'], requireAdmin, async (req,
             LEFT JOIN topics t ON eq.topic_id = t.topic_id
             LEFT JOIN quarters q ON t.quarter_id = q.quarter_id
             LEFT JOIN subjects s ON q.subject_id = s.subject_id
-            LEFT JOIN users vu ON eq.verified_by = vu.user_id
             LEFT JOIN users tu ON eq.teacher_id = tu.user_id
             WHERE eq.is_active = 1 AND eq.sy_id = ?
             ORDER BY eq.level_number ASC, eq.question_id DESC
@@ -6337,31 +6321,7 @@ router.get(['/gaming_question_bank', '/gaming_qbank'], requireAdmin, async (req,
             LIMIT 200
         `);
 
-        const [pendingQuestions] = await db.query(`
-            SELECT
-                eq.question_id,
-                eq.prompt AS question_text,
-                COALESCE(eq.difficulty, 'Easy') AS difficulty,
-                'Standard' AS input_mode,
-                eq.machine_name AS mechanic_type,
-                eq.points AS base_exp,
-                eq.verification_status,
-                eq.verified_at,
-                eq.rejection_reason,
-                0 AS is_ai_generated,
-                eq.topic_id,
-                COALESCE(t.topic_name, eq.topic) AS topic_name,
-                CONCAT(teacher.first_name, ' ', teacher.last_name) AS teacher_name,
-                CONCAT(verifier.first_name, ' ', verifier.last_name) AS verified_by_name
-            FROM elementa_questions eq
-            LEFT JOIN topics t ON t.topic_id = eq.topic_id
-            LEFT JOIN users teacher  ON teacher.user_id  = eq.teacher_id
-            LEFT JOIN users verifier ON verifier.user_id = eq.verified_by
-            WHERE eq.is_active = 1 AND eq.sy_id = ?
-            ORDER BY
-                FIELD(eq.verification_status, 'Pending', 'Approved', 'Rejected'),
-                eq.question_id DESC
-        `, [selectedSY.sy_id]);
+        const pendingQuestions = [];
 
         const [interactionLog] = await db.query(`
             SELECT
@@ -6737,7 +6697,7 @@ async function _upsertElementaQuestion(req, qId) {
     const {
         topic_id, level_number, question_code, prompt, question_text,
         answer_text, machine_name, machine_id, time_limit_s, points,
-        difficulty, steps_json, verification_status, teacher_id
+        difficulty, steps_json, teacher_id
     } = req.body;
 
     const actualPrompt = prompt || question_text;
@@ -6778,7 +6738,7 @@ async function _upsertElementaQuestion(req, qId) {
     const targetDifficulty = ['Easy', 'Average', 'Difficult'].includes(difficulty) ? difficulty : 'Easy';
     const targetPoints = Math.max(1, Math.min(100, parseInt(points, 10) || 1));
     const targetTime = Math.max(5, Math.min(600, parseFloat(time_limit_s) || 90.0));
-    const targetStatus = verification_status || 'Approved';
+    const targetStatus = 'Approved';
 
     let questionId;
     if (!qId) {
@@ -6888,54 +6848,6 @@ router.post('/gqb/questions/bulk-delete', requireAdmin, async (req, res) => {
         return res.json({ success: true, count: ids.length });
     } catch (err) {
         console.error('[GQB Bulk Delete Error]', err);
-        return res.json({ success: false, message: err.message });
-    }
-});
-
-router.post('/gqb/questions/bulk-approve', requireAdmin, async (req, res) => {
-    try {
-        const ids = req.body.ids;
-        if (!ids || !Array.isArray(ids) || !ids.length) {
-            return res.json({ success: false, message: 'No question IDs provided.' });
-        }
-        const placeholders = ids.map(() => '?').join(',');
-        const [authorRows] = await db.query(
-            `SELECT teacher_id, COUNT(*) AS cnt
-             FROM elementa_questions
-             WHERE question_id IN (${placeholders}) AND teacher_id IS NOT NULL AND verification_status != 'Approved'
-             GROUP BY teacher_id`,
-            ids
-        );
-        await db.query(`
-            UPDATE elementa_questions 
-            SET verification_status = 'Approved', verified_by = ?, verified_at = NOW(), rejection_reason = NULL 
-            WHERE question_id IN (${placeholders})
-        `, [req.user.user_id, ...ids]);
-        await logActivity(req.user.user_id, 'Admin', 'BULK_APPROVE_ARCADE_QUESTIONS', `Approved ${ids.length} arcade questions`);
-
-        // T-16: Notify Teacher(s) of Bulk Question Approval
-        try {
-            for (const row of authorRows) {
-                await notificationService.dispatch({
-                    recipientIds: row.teacher_id,
-                    actorId: req.user.user_id,
-                    role: 'Teacher',
-                    category: 'academic',
-                    priority: 'normal',
-                    eventType: 'question_bulk_approved',
-                    title: 'Arcade Questions Approved',
-                    message: `Admin approved ${row.cnt} of your submitted Arcade question(s).`,
-                    targetUrl: '/teacher/question-bank?tab=status&sub=approved',
-                    metadata: { count: row.cnt }
-                });
-            }
-        } catch (bulkAppNotifErr) {
-            console.error('[Bulk Approve Question Notification Error]', bulkAppNotifErr.message);
-        }
-
-        return res.json({ success: true, count: ids.length });
-    } catch (err) {
-        console.error('[GQB Bulk Approve Error]', err);
         return res.json({ success: false, message: err.message });
     }
 });
@@ -7101,154 +7013,8 @@ router.delete('/gqb/remediation/:id', requireAdmin, async (req, res) => {
 
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 5 — QUESTION VERIFICATION
-// ═══════════════════════════════════════════════════════════════════════════════
-
-router.post('/gqb/questions/:id/approve', requireAdmin, async (req, res) => {
-    try {
-        const qId = parseInt(req.params.id, 10);
-        if (isNaN(qId)) return res.json({ success: false, message: 'Invalid question ID.' });
-
-        // Check elementa_questions first
-        const [[eq]] = await db.query(`SELECT question_id, prompt, verification_status, teacher_id FROM elementa_questions WHERE question_id = ?`, [qId]);
-        if (eq) {
-            if (eq.verification_status === 'Approved') return res.json({ success: false, message: 'Question is already approved.' });
-            await db.query(`UPDATE elementa_questions SET verification_status='Approved', verified_by=?, verified_at=NOW(), rejection_reason=NULL WHERE question_id=?`, [req.user.user_id, qId]);
-            await logActivity(req.user.user_id, 'Admin', 'APPROVE_QUESTION', `Approved Elementa question ID ${qId}`);
-
-            if (eq.teacher_id) {
-                try {
-                    const notificationService = require('../services/notificationService');
-                    await notificationService.dispatch({
-                        recipientIds: eq.teacher_id,
-                        actorId: req.user.user_id,
-                        role: 'Teacher',
-                        category: 'academic',
-                        priority: 'normal',
-                        eventType: 'question_approved',
-                        title: 'Arcade Question Approved',
-                        message: `Your submitted question "${(eq.prompt || '').substring(0, 50)}..." was approved for the Arcade Game.`,
-                        targetUrl: `/teacher/question-bank?tab=status&sub=approved&q=${qId}`,
-                        metadata: { questionId: qId }
-                    });
-                } catch (notifErr) {
-                    console.error('[Elementa Question Approval Notification Error]', notifErr.message);
-                }
-            }
-            return res.json({ success: true });
-        }
-
-        // Legacy question_bank fallback (guarded)
-        try {
-            const [[q]] = await db.query(`SELECT question_id, question_text, verification_status, teacher_id FROM question_bank WHERE question_id = ?`, [qId]);
-            if (!q) return res.json({ success: false, message: 'Question not found.' });
-            if (q.verification_status === 'Approved') return res.json({ success: false, message: 'Question is already approved.' });
-            await db.query(`UPDATE question_bank SET verification_status='Approved', verified_by=?, verified_at=NOW(), rejection_reason=NULL WHERE question_id=?`, [req.user.user_id, qId]);
-            await logActivity(req.user.user_id, 'Admin', 'APPROVE_QUESTION', `Approved question ID ${qId}`);
-            
-            // Notify Author Teacher
-            if (q.teacher_id) {
-                try {
-                    const notificationService = require('../services/notificationService');
-                    await notificationService.dispatch({
-                        recipientIds: q.teacher_id,
-                        actorId: req.user.user_id,
-                        role: 'Teacher',
-                        category: 'academic',
-                        priority: 'normal',
-                        eventType: 'question_approved',
-                        title: 'Question Approved',
-                        message: `Your submitted question "${q.question_text ? q.question_text.substring(0, 50) + '...' : ''}" was approved for the Question Bank.`,
-                        targetUrl: `/teacher/question-bank?tab=status&sub=approved&q=${qId}`,
-                        metadata: { questionId: qId }
-                    });
-                } catch (notifErr) {
-                    console.error('[Question Approval Notification Error]', notifErr.message);
-                }
-            }
-            return res.json({ success: true });
-        } catch (_) {
-            return res.json({ success: false, message: 'Question not found.' });
-        }
-    } catch (err) { return res.json({ success: false, message: err.message }); }
-});
-
-router.post('/gqb/questions/:id/reject', requireAdmin, async (req, res) => {
-    try {
-        const qId = parseInt(req.params.id, 10);
-        if (isNaN(qId)) return res.json({ success: false, message: 'Invalid question ID.' });
-        const rejection_reason = req.body.rejection_reason ? req.body.rejection_reason.trim() : '';
-        if (!rejection_reason) return res.json({ success: false, message: 'A rejection reason is required.' });
-
-        // Check elementa_questions first
-        const [[eq]] = await db.query(`SELECT question_id, prompt, verification_status, teacher_id FROM elementa_questions WHERE question_id = ?`, [qId]);
-        if (eq) {
-            if (eq.verification_status === 'Rejected') return res.json({ success: false, message: 'Question is already rejected.' });
-            await db.query(`UPDATE elementa_questions SET verification_status='Rejected', verified_by=?, verified_at=NOW(), rejection_reason=? WHERE question_id=?`, [req.user.user_id, rejection_reason.substring(0, 1000), qId]);
-            await logActivity(req.user.user_id, 'Admin', 'REJECT_QUESTION', `Rejected Elementa question ID ${qId}`);
-
-            if (eq.teacher_id) {
-                try {
-                    const notificationService = require('../services/notificationService');
-                    await notificationService.dispatch({
-                        recipientIds: eq.teacher_id,
-                        actorId: req.user.user_id,
-                        role: 'Teacher',
-                        category: 'academic',
-                        priority: 'high',
-                        eventType: 'question_rejected',
-                        title: 'Arcade Question Needs Revision',
-                        message: `Your submitted question was rejected: ${rejection_reason}`,
-                        targetUrl: `/teacher/question-bank?tab=status&sub=rejected&q=${qId}`,
-                        metadata: { questionId: qId, reason: rejection_reason }
-                    });
-                } catch (notifErr) {
-                    console.error('[Elementa Question Rejection Notification Error]', notifErr.message);
-                }
-            }
-            return res.json({ success: true });
-        }
-
-        // Legacy question_bank fallback (guarded)
-        try {
-            const [[q]] = await db.query(`SELECT question_id, question_text, verification_status, teacher_id FROM question_bank WHERE question_id = ?`, [qId]);
-            if (!q) return res.json({ success: false, message: 'Question not found.' });
-            if (q.verification_status === 'Rejected') return res.json({ success: false, message: 'Question is already rejected.' });
-            await db.query(`UPDATE question_bank SET verification_status='Rejected', verified_by=?, verified_at=NOW(), rejection_reason=? WHERE question_id=?`, [req.user.user_id, rejection_reason.substring(0, 1000), qId]);
-            await logActivity(req.user.user_id, 'Admin', 'REJECT_QUESTION', `Rejected question ID ${qId}`);
-
-            // Notify Author Teacher
-            if (q.teacher_id) {
-                try {
-                    const notificationService = require('../services/notificationService');
-                    await notificationService.dispatch({
-                        recipientIds: q.teacher_id,
-                        actorId: req.user.user_id,
-                        role: 'Teacher',
-                        category: 'academic',
-                        priority: 'high',
-                        eventType: 'question_rejected',
-                        title: 'Question Needs Revision',
-                        message: `Your submitted question was rejected: ${rejection_reason}`,
-                        targetUrl: `/teacher/question-bank?tab=status&sub=rejected&q=${qId}`,
-                        metadata: { questionId: qId, reason: rejection_reason }
-                    });
-                } catch (notifErr) {
-                    console.error('[Question Rejection Notification Error]', notifErr.message);
-                }
-            }
-
-            return res.json({ success: true });
-        } catch (_) {
-            return res.json({ success: false, message: 'Question not found.' });
-        }
-    } catch (err) { return res.json({ success: false, message: err.message }); }
-});
-
-
-// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 6 — BULK EXCEL ENGINE (UPDATED)
-// All admin-imported questions are auto-approved.
+// All imported questions are immediately published (verification_status = 'Approved').
 // Checks: completeness, enum validity, topic existence, duplicate question text,
 //         mode-specific answer format, numeric fields.
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -10876,32 +10642,31 @@ router.get('/system_audit', requireAdmin, async (req, res) => {
             ORDER BY u.last_name ASC, u.first_name ASC
         `, [selectedSY.sy_id]);
 
-        // ── 8. QUESTION BANK AUDIT (Arcade Challenges) ─────────────────────────
-        const [[qTotalRow]]    = await db.query(`SELECT COUNT(*) AS cnt FROM elementa_questions WHERE is_active = 1 AND sy_id = ?`, [selectedSY.sy_id]);
-        const [[qPendingRow]]  = await db.query(`SELECT COUNT(*) AS cnt FROM elementa_questions WHERE is_active = 1 AND verification_status = 'Pending' AND sy_id = ?`, [selectedSY.sy_id]);
-        const [[qApprovedRow]] = await db.query(`SELECT COUNT(*) AS cnt FROM elementa_questions WHERE is_active = 1 AND verification_status = 'Approved' AND sy_id = ?`, [selectedSY.sy_id]);
-        const [[qRejectedRow]] = await db.query(`SELECT COUNT(*) AS cnt FROM elementa_questions WHERE is_active = 1 AND verification_status = 'Rejected' AND sy_id = ?`, [selectedSY.sy_id]);
+        // ── 8. QUESTION BANK OVERSIGHT (Arcade Challenges) ─────────────────────
+        const [[qStatsRow]] = await db.query(`
+            SELECT
+                SUM(CASE WHEN eq.is_active = 1 THEN 1 ELSE 0 END) AS total,
+                SUM(CASE WHEN eq.is_active = 1 AND tu.role = 'Teacher' THEN 1 ELSE 0 END) AS teacherAuthored,
+                SUM(CASE WHEN eq.is_active = 1 AND (tu.role IS NULL OR tu.role <> 'Teacher') THEN 1 ELSE 0 END) AS adminAuthored,
+                SUM(CASE WHEN eq.is_active = 0 THEN 1 ELSE 0 END) AS deactivated
+            FROM elementa_questions eq
+            LEFT JOIN users tu ON tu.user_id = eq.teacher_id
+            WHERE eq.sy_id = ?
+        `, [selectedSY.sy_id]);
 
+        const totalActiveQs = Number(qStatsRow?.total || 0);
         const questionStats = {
-            total    : qTotalRow ? qTotalRow.cnt : 0,
-            pending  : qPendingRow ? qPendingRow.cnt : 0,
-            approved : qApprovedRow ? qApprovedRow.cnt : 0,
-            rejected : qRejectedRow ? qRejectedRow.cnt : 0,
+            total           : totalActiveQs,
+            teacherAuthored : Number(qStatsRow?.teacherAuthored || 0),
+            adminAuthored   : Number(qStatsRow?.adminAuthored || 0),
+            deactivated     : Number(qStatsRow?.deactivated || 0),
+            // Compatibility fallbacks until Phase 6 updates views/admin/system_audit.ejs
+            pending         : 0,
+            approved        : totalActiveQs,
+            rejected        : 0,
         };
 
-        // Questions still pending — show up to 20
-        const [pendingQuestions] = await db.query(`
-            SELECT
-                eq.question_id, eq.prompt AS question_text, eq.difficulty, eq.machine_name AS input_mode,
-                COALESCE(t.topic_name, eq.topic) AS topic_name,
-                CONCAT(u.first_name, ' ', u.last_name) AS teacher_name
-            FROM elementa_questions eq
-            LEFT JOIN topics  t ON t.topic_id   = eq.topic_id
-            LEFT JOIN users   u ON u.user_id     = eq.teacher_id
-            WHERE eq.is_active = 1 AND eq.verification_status = 'Pending' AND eq.sy_id = ?
-            ORDER BY eq.question_id DESC
-            LIMIT 20
-        `, [selectedSY.sy_id]);
+        const pendingQuestions = [];
 
         // ── 9. ACTIVE / RECENT ARCADE SESSIONS ────────────────────────────────
         const [[sessTotalRow]]    = await db.query(`SELECT COUNT(*) AS cnt FROM elementa_game_sessions`);

@@ -403,38 +403,7 @@ class NotificationService {
             console.warn('[syncTeacherProactiveAlerts: safety_lockout_triggered]', err.message);
         }
 
-        // 6. T-18: Question Awaiting Admin Verification
-        try {
-            const [pendingQs] = await db.query(`
-                SELECT question_id, LEFT(prompt, 60) AS prompt_preview
-                FROM elementa_questions
-                WHERE teacher_id = ?
-                  AND verification_status = 'Pending'
-                  AND is_active = 1
-                ORDER BY created_at DESC
-                LIMIT 10
-            `, [tid]);
-
-            for (const row of pendingQs) {
-                await this.dispatchOnce({
-                    recipientId: tid,
-                    actorId: tid,
-                    role: 'Teacher',
-                    category: 'academic',
-                    priority: 'low',
-                    eventType: 'pending_question',
-                    title: `Question Pending Verification`,
-                    message: `Your submitted question "${row.prompt_preview}..." is awaiting Admin review.`,
-                    targetUrl: `/teacher/question-bank?tab=status&sub=pending&q=${row.question_id}`,
-                    dedupeKey: `pending_q_${row.question_id}`,
-                    metadata: { questionId: row.question_id }
-                });
-            }
-        } catch (err) {
-            console.warn('[syncTeacherProactiveAlerts: pending_question]', err.message);
-        }
-
-        // 7. T-31: Class Calendar Event Today Reminder
+        // 6. T-31: Class Calendar Event Today Reminder
         try {
             const [calEvents] = await db.query(`
                 SELECT 

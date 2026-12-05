@@ -4934,13 +4934,6 @@ function downloadAcademicTemplate(type) {
                     time: fmtDate(e.event_date),
                     link: '/admin/academic_management', linkLabel: 'View'
                 })),
-                ...d.pendingQuestions.map(q => ({
-                    icon: 'fas fa-robot', iconBg: 'bg-indigo-50', iconColor: 'text-indigo-500',
-                    title: 'AI Question Awaiting Approval',
-                    sub: q.question_text.substring(0, 55) + (q.question_text.length > 55 ? '…' : ''),
-                    time: timeAgo(q.created_at),
-                    link: '/admin/gaming_question_bank', linkLabel: 'Review'
-                })),
             ];
 
             if (tab === 'alerts' || tab === 'all') {

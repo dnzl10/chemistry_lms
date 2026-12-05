@@ -638,73 +638,33 @@
                                 <i class="fas fa-flask text-indigo-500 text-sm"></i>
                             </div>
                             <div>
-                                <h3 class="font-black text-indigo-900 text-sm">Question Bank Status</h3>
-                                <p class="text-[10px] text-slate-400 font-semibold">Verification pipeline — Pending, Approved, Rejected</p>
+                                <h3 class="font-black text-indigo-900 text-sm">Question Bank Overview</h3>
+                                <p class="text-[10px] text-slate-400 font-semibold">Active arcade challenges by author &amp; moderation status</p>
                             </div>
                         </div>
-                        <a href="/admin/gaming_question_bank" class="text-[10px] font-black text-cyan-600 hover:text-cyan-800 transition">
-                            Review Queue →
+                        <a href="/admin/gaming_question_bank?tab=tab-questions" class="text-[10px] font-black text-cyan-600 hover:text-cyan-800 transition">
+                            Manage Q-Bank →
                         </a>
                     </div>
 
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <div class="bg-slate-50 border border-slate-100 rounded-xl p-4 text-center">
                             <p class="text-2xl font-black text-indigo-800"><%= questionStats.total %></p>
-                            <p class="text-[10px] font-black text-slate-500 uppercase mt-1">Total Questions</p>
+                            <p class="text-[10px] font-black text-slate-500 uppercase mt-1">Active Questions</p>
                         </div>
-                        <div class="bg-amber-50 border border-amber-100 rounded-xl p-4 text-center">
-                            <p class="text-2xl font-black text-amber-600"><%= questionStats.pending %></p>
-                            <p class="text-[10px] font-black text-amber-500 uppercase mt-1">Pending Review</p>
+                        <div class="bg-cyan-50 border border-cyan-100 rounded-xl p-4 text-center">
+                            <p class="text-2xl font-black text-cyan-700"><%= typeof questionStats.teacherAuthored !== 'undefined' ? questionStats.teacherAuthored : 0 %></p>
+                            <p class="text-[10px] font-black text-cyan-600 uppercase mt-1">Teacher-Authored</p>
                         </div>
                         <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-center">
-                            <p class="text-2xl font-black text-emerald-600"><%= questionStats.approved %></p>
-                            <p class="text-[10px] font-black text-emerald-500 uppercase mt-1">Approved</p>
+                            <p class="text-2xl font-black text-emerald-600"><%= typeof questionStats.adminAuthored !== 'undefined' ? questionStats.adminAuthored : 0 %></p>
+                            <p class="text-[10px] font-black text-emerald-500 uppercase mt-1">Admin / System</p>
                         </div>
                         <div class="bg-rose-50 border border-rose-100 rounded-xl p-4 text-center">
-                            <p class="text-2xl font-black text-rose-600"><%= questionStats.rejected %></p>
-                            <p class="text-[10px] font-black text-rose-500 uppercase mt-1">Rejected</p>
+                            <p class="text-2xl font-black text-rose-600"><%= typeof questionStats.deactivated !== 'undefined' ? questionStats.deactivated : 0 %></p>
+                            <p class="text-[10px] font-black text-rose-500 uppercase mt-1">Deactivated</p>
                         </div>
                     </div>
-
-                    <!-- Pending questions needing approval -->
-                    <% if (pendingQuestions && pendingQuestions.length > 0) { %>
-                    <p class="text-[10px] font-black text-amber-600 uppercase tracking-wider mb-2">
-                        <i class="fas fa-clock mr-1"></i> Questions Awaiting Review
-                    </p>
-                    <div class="table-scroll custom-scrollbar rounded-xl border border-slate-100 overflow-hidden">
-                        <table class="w-full text-xs">
-                            <thead class="bg-slate-50 border-b border-slate-100">
-                                <tr>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">#</th>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">Question</th>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">Topic</th>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">Teacher</th>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">Difficulty</th>
-                                    <th class="px-4 py-2.5 text-left text-[10px] font-black uppercase text-slate-400">Type</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-50 bg-white">
-                                <% pendingQuestions.forEach(q => { %>
-                                <tr class="log-row">
-                                    <td class="px-4 py-2.5 text-slate-400 font-semibold"><%= q.question_id %></td>
-                                    <td class="px-4 py-2.5 text-indigo-900 font-semibold max-w-[220px] truncate" title="<%= q.question_text %>">
-                                        <%= q.question_text.length > 60 ? q.question_text.substring(0,60) + '…' : q.question_text %>
-                                    </td>
-                                    <td class="px-4 py-2.5 text-slate-500"><%= q.topic_name || '—' %></td>
-                                    <td class="px-4 py-2.5 text-slate-500"><%= q.teacher_name || '—' %></td>
-                                    <td class="px-4 py-2.5">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black
-                                            <%= q.difficulty === 'Easy' ? 'bg-emerald-100 text-emerald-700' : q.difficulty === 'Average' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700' %>">
-                                            <%= q.difficulty %>
-                                        </span>
-                                    </td>
-                                    <td class="px-4 py-2.5 text-slate-500 text-[10px]"><%= q.input_mode.replace(/_/g,' ') %></td>
-                                </tr>
-                                <% }) %>
-                            </tbody>
-                        </table>
-                    </div>
-                    <% } %>
                 </div>
 
 

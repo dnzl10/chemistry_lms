@@ -2341,7 +2341,7 @@ async function validateManualAssessmentQuestionsInSY(dbConn, expectedSyId, selec
     const validSet = new Set(validRows.map(r => Number(r.question_id)));
     const invalidIds = parsedIds.filter(id => !validSet.has(id));
     if (invalidIds.length > 0) {
-        const err = new Error('One or more selected questions belong to another School Year or are inactive/unapproved.');
+        const err = new Error('One or more selected questions belong to another School Year or are inactive.');
         err.statusCode = 403;
         err.code = 'FORBIDDEN_SY';
         throw err;
@@ -6749,6 +6749,8 @@ router.get('/question-bank', isTeacher, async (req, res) => {
                 classes: [],
                 materials: [],
                 totalQuestions: 0,
+                myQuestionsCount: 0,
+                difficultyCounts: { easy: 0, average: 0, difficult: 0 },
                 approvedCount: 0,
                 pendingCount: 0,
                 rejectedCount: 0,
@@ -6783,14 +6785,11 @@ router.get('/question-bank', isTeacher, async (req, res) => {
                 eq.is_active,
                 eq.teacher_id,
                 eq.verification_status,
-                eq.rejection_reason,
-                eq.verified_at,
-                CONCAT(vu.first_name, ' ', vu.last_name) AS verified_by_name,
                 CONCAT(tu.first_name, ' ', tu.last_name) AS teacher_name,
+                tu.role AS teacher_role,
                 t.topic_name
             FROM elementa_questions eq
             LEFT JOIN topics t ON eq.topic_id = t.topic_id
-            LEFT JOIN users vu ON eq.verified_by = vu.user_id
             LEFT JOIN users tu ON eq.teacher_id = tu.user_id
             WHERE eq.is_active = 1 AND eq.sy_id = ?
             ORDER BY eq.level_number ASC, eq.display_order ASC, eq.question_id DESC`,
@@ -6868,9 +6867,15 @@ router.get('/question-bank', isTeacher, async (req, res) => {
         );
 
         const totalQuestions = questions.length;
-        const approvedCount = questions.filter(q => q.verification_status === 'Approved').length;
-        const pendingCount = questions.filter(q => q.verification_status === 'Pending').length;
-        const rejectedCount = questions.filter(q => q.verification_status === 'Rejected').length;
+        const myQuestionsCount = questions.filter(q => q.teacher_id && Number(q.teacher_id) === Number(teacherId)).length;
+        const difficultyCounts = {
+            easy: questions.filter(q => q.difficulty === 'Easy').length,
+            average: questions.filter(q => q.difficulty === 'Average').length,
+            difficult: questions.filter(q => q.difficulty === 'Difficult').length
+        };
+        const approvedCount = totalQuestions;
+        const pendingCount = 0;
+        const rejectedCount = 0;
         const topicCount = new Set(questions.map(q => q.level_number)).size;
         const machineCount = new Set(questions.map(q => q.machine_name)).size;
 
@@ -6881,6 +6886,8 @@ router.get('/question-bank', isTeacher, async (req, res) => {
             classes,
             materials,
             totalQuestions,
+            myQuestionsCount,
+            difficultyCounts,
             approvedCount,
             pendingCount,
             rejectedCount,
@@ -6903,7 +6910,7 @@ router.get('/question-bank', isTeacher, async (req, res) => {
 
 
 // ════════════════════════════════════════════════════════════════════════════
-// POST /teacher/api/question — CREATE ELEMENTA QUESTION (Admin Approval Required)
+// POST /teacher/api/question — CREATE ELEMENTA QUESTION (Auto-Published)
 // ════════════════════════════════════════════════════════════════════════════
 router.post('/api/question', isTeacher, async (req, res) => {
     try {
@@ -6966,7 +6973,7 @@ router.post('/api/question', isTeacher, async (req, res) => {
                 (teacher_id, sy_id, question_code, level_number, topic_id, topic,
                  machine_name, machine_id, prompt, answer_text, steps_json,
                  time_limit_s, points, difficulty, display_order, verification_status, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 1)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Approved', 1)`,
             [
                 req.user.user_id,
                 currentSyId,
@@ -6988,29 +6995,7 @@ router.post('/api/question', isTeacher, async (req, res) => {
 
         const newQid = result.insertId;
 
-        // Notify Admins about new arcade question pending verification
-        try {
-            const [adminRows] = await db.query("SELECT user_id FROM users WHERE role = 'Admin'");
-            if (adminRows.length > 0) {
-                const adminIds = adminRows.map(a => a.user_id);
-                await notificationService.dispatch({
-                    recipientIds: adminIds,
-                    actorId: req.user.user_id,
-                    role: 'Admin',
-                    category: 'academic',
-                    priority: 'normal',
-                    eventType: 'question_pending_review',
-                    title: 'Arcade Question Submitted for Review',
-                    message: `${req.user.first_name} ${req.user.last_name} submitted a new Elementa arcade question (${qCode}) for verification.`,
-                    targetUrl: '/admin/gaming_question_bank',
-                    metadata: { questionId: newQid, syId: currentSyId }
-                });
-            }
-        } catch (notifErr) {
-            console.error('[Arcade Question Pending Notification Error]', notifErr.message);
-        }
-
-        res.json({ success: true, question_id: newQid, message: 'Question submitted! Awaiting administrator approval.' });
+        res.json({ success: true, question_id: newQid, message: 'Question published! It is now immediately available in your Question Bank and Assessments.' });
     } catch (e) {
         console.error('[ERROR] POST /api/question:', e.message);
         res.status(e.statusCode || 500).json({ error: e.message });
@@ -7019,7 +7004,7 @@ router.post('/api/question', isTeacher, async (req, res) => {
 
 
 // ════════════════════════════════════════════════════════════════════════════
-// PUT /teacher/api/question/:qid — UPDATE (Resets to Pending for Admin Approval)
+// PUT /teacher/api/question/:qid — UPDATE ELEMENTA QUESTION (Stays Live)
 // ════════════════════════════════════════════════════════════════════════════
 router.put('/api/question/:qid', isTeacher, async (req, res) => {
     try {
@@ -7064,7 +7049,7 @@ router.put('/api/question/:qid', isTeacher, async (req, res) => {
                 time_limit_s        = ?,
                 points              = ?,
                 difficulty          = ?,
-                verification_status = 'Pending',
+                verification_status = 'Approved',
                 rejection_reason    = NULL
             WHERE question_id = ? AND sy_id = ? AND teacher_id = ?`,
             [
@@ -7085,7 +7070,7 @@ router.put('/api/question/:qid', isTeacher, async (req, res) => {
             ]
         );
 
-        res.json({ success: true, message: 'Question updated and resubmitted for admin review.' });
+        res.json({ success: true, message: 'Question updated and live.' });
     } catch (e) {
         console.error('[ERROR] PUT /api/question:', e.message);
         res.status(e.statusCode || 500).json({ error: e.message });
@@ -7166,124 +7151,6 @@ router.post('/api/question/:qid/link-assessment', isTeacher, async (req, res) =>
     }
 });
 
-
-// ════════════════════════════════════════════════════════════════════════════
-// PATCH /teacher/api/question/:qid/cancel-submission
-// Resets verification_status from 'Pending' back to 'Rejected' (Cancelled by teacher)
-// ════════════════════════════════════════════════════════════════════════════
-router.patch('/api/question/:qid/cancel-submission', isTeacher, async (req, res) => {
-    try {
-        const existingQ = await verifyTeacherQuestionInCurrentSY(db, req.user.user_id, req.params.qid);
-        await db.execute(
-            `UPDATE elementa_questions SET verification_status = 'Rejected', rejection_reason = 'Cancelled by teacher.'
-             WHERE question_id = ? AND sy_id = ? AND teacher_id = ?`,
-            [req.params.qid, existingQ.currentSyId, req.user.user_id]
-        );
-        res.json({ success: true });
-    } catch (e) {
-        res.status(e.statusCode || 500).json({ error: e.message });
-    }
-});
-
-
-// ════════════════════════════════════════════════════════════════════════════
-// PUT /teacher/api/question/:qid/revise
-// Teacher submits a corrected version of a rejected question -> sets status back to Pending
-// ════════════════════════════════════════════════════════════════════════════
-router.put('/api/question/:qid/revise', isTeacher, async (req, res) => {
-    try {
-        const qid = req.params.qid;
-        const existingQ = await verifyTeacherQuestionInCurrentSY(db, req.user.user_id, qid);
-        const {
-            topic_id, level_number, prompt, question_text,
-            answer_text, machine_name, machine_id, time_limit_s, points,
-            difficulty, steps_json
-        } = req.body;
-
-        const actualPrompt = prompt || question_text;
-        if (!actualPrompt) throw new Error('Prompt is required');
-        if (!answer_text) throw new Error('Answer is required');
-
-        const actualLevel = parseInt(level_number, 10) || (topic_id ? TOPIC_LEVEL_MAP[topic_id] : 1) || 1;
-        const machineInfo = LEVEL_MACHINES[actualLevel] || { name: machine_name || 'Chemistry Station', id: actualLevel, topic: 'Chemistry' };
-        const actualMachineName = machine_name || machineInfo.name;
-        const actualMachineId = parseInt(machine_id, 10) || machineInfo.id;
-        const actualTopic = machineInfo.topic;
-        const actualTopicId = topic_id ? parseInt(topic_id, 10) : (LEVEL_TOPIC_MAP[actualLevel] || null);
-
-        if (topic_id) {
-            await verifyTeacherTopicInCurrentSY(db, req.user.user_id, topic_id, existingQ.currentSyId);
-        }
-
-        let finalStepsJson = null;
-        if (steps_json) {
-            finalStepsJson = typeof steps_json === 'string' ? steps_json : JSON.stringify(steps_json);
-        }
-
-        await db.execute(`
-            UPDATE elementa_questions
-            SET level_number        = ?,
-                topic_id            = ?,
-                topic               = ?,
-                machine_name        = ?,
-                machine_id          = ?,
-                prompt              = ?,
-                answer_text         = ?,
-                steps_json          = COALESCE(?, steps_json),
-                time_limit_s        = ?,
-                points              = ?,
-                difficulty          = ?,
-                verification_status = 'Pending',
-                rejection_reason    = NULL,
-                verified_by         = NULL,
-                verified_at         = NULL
-            WHERE question_id = ? AND sy_id = ? AND teacher_id = ?`,
-            [
-                actualLevel,
-                actualTopicId,
-                actualTopic,
-                actualMachineName,
-                actualMachineId,
-                actualPrompt,
-                answer_text,
-                finalStepsJson,
-                parseFloat(time_limit_s) || 90.0,
-                parseInt(points, 10) || 1,
-                difficulty || 'Easy',
-                qid,
-                existingQ.currentSyId,
-                req.user.user_id
-            ]
-        );
-
-        // Notify admins about the revision
-        try {
-            const [adminRows] = await db.execute(`SELECT user_id FROM users WHERE role = 'Admin'`);
-            if (adminRows.length > 0) {
-                const adminIds = adminRows.map(a => a.user_id);
-                await notificationService.dispatch({
-                    recipientIds: adminIds,
-                    actorId: req.user.user_id,
-                    role: 'Admin',
-                    category: 'academic',
-                    priority: 'normal',
-                    eventType: 'question_pending_review',
-                    title: 'Revised Arcade Question Submitted',
-                    message: `${req.user.first_name} ${req.user.last_name} submitted a revised Elementa question for review.`,
-                    targetUrl: '/admin/gaming_question_bank',
-                    metadata: { questionId: qid, syId: existingQ.currentSyId }
-                });
-            }
-        } catch (notifErr) {
-            console.error('[Revised Question Notification Error]', notifErr.message);
-        }
-
-        res.json({ success: true, message: 'Question revised and resubmitted for admin review.' });
-    } catch (e) {
-        console.error('[ERROR] PUT /api/question/revise:', e.message);
-        res.status(e.statusCode || 500).json({ error: e.message });
-    }
-});
 
 // GET /teacher/api/questions/performance-gaps
 // Returns questions ranked by error rate in Elementa Arcade gameplay

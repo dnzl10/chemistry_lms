@@ -80,9 +80,6 @@
         .badge-post      { background:#d1fae5; color:#065f46; }
         .badge-quiz      { background:#fef3c7; color:#92400e; }
         .badge-competitive { background:#fce7f3; color:#9d174d; }
-        .badge-approved  { background:#d1fae5; color:#065f46; }
-        .badge-pending   { background:#fef3c7; color:#92400e; }
-        .badge-rejected  { background:#fee2e2; color:#991b1b; }
 
         /* Form input */
         .fi {
@@ -171,10 +168,6 @@
             text-transform:uppercase; color:#06b6d4;
             display:flex; align-items:center; gap:6px;
         }
-
-        /* Veri sub-tabs */
-        .veri-tab-content { display: none; }
-        .veri-tab-content.veri-active { display: block; }
 
         /* Import log terminal */
         #importLog { font-family: monospace; }
@@ -295,10 +288,6 @@
                         </button>
                         <button class="tab-btn flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm text-slate-600" onclick="switchTab('tab-questions',this)">
                             <i class="fas fa-atom text-sky-500"></i> Question Bank
-                            <% const pendingNavCount = (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Pending').length; %>
-                            <% if (pendingNavCount > 0) { %>
-                            <span class="ml-1 bg-amber-400 text-white text-[10px] font-black px-2 py-0.5 rounded-full" title="<%= pendingNavCount %> Awaiting Review"><%= pendingNavCount %></span>
-                            <% } %>
                         </button>
 
                         <button class="tab-btn flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm text-slate-600" onclick="switchTab('tab-remediation',this)">
@@ -536,126 +525,9 @@
                             </div>
                         </div>
 
-                        <!-- ══ QUESTION VERIFICATION CENTER (Teacher Submissions) ══ -->
-                        <div class="bg-gradient-to-br from-indigo-50/50 via-white to-slate-50 border border-indigo-100/90 rounded-2xl p-4 md:p-5 mb-6 shadow-xs">
-                            <div class="flex flex-col md:flex-row gap-3 mb-4 justify-between items-start md:items-center">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-lg flex-shrink-0">
-                                        <i class="fas fa-shield-check"></i>
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-2">
-                                            <p class="font-black text-indigo-900 text-base">Question Verification Center</p>
-                                            <% const pendingQCount = (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Pending').length; %>
-                                            <% if (pendingQCount > 0) { %>
-                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
-                                                    <%= pendingQCount %> Awaiting Review
-                                                </span>
-                                            <% } else { %>
-                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                                                    All Reviewed
-                                                </span>
-                                            <% } %>
-                                        </div>
-                                        <p class="text-xs text-slate-400 mt-0.5">Review, verify, or reject teacher-submitted questions. Approved questions immediately become available in arcade rotations.</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="flex gap-2 mb-4 flex-wrap">
-                                <button class="veri-tab-btn filter-pill active cursor-pointer" onclick="switchVeriTab('veri-pending',this)">
-                                    <i class="fas fa-clock mr-1 text-amber-500"></i> Pending Review
-                                    <span class="ml-1 bg-amber-400 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full"><%= (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Pending').length %></span>
-                                </button>
-                                <button class="veri-tab-btn filter-pill cursor-pointer" onclick="switchVeriTab('veri-approved',this)">
-                                    <i class="fas fa-check-circle mr-1 text-emerald-500"></i> Approved
-                                    <span class="ml-1 bg-emerald-100 text-emerald-700 text-[9px] font-black px-1.5 py-0.5 rounded-full border border-emerald-200"><%= (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Approved').length %></span>
-                                </button>
-                                <button class="veri-tab-btn filter-pill cursor-pointer" onclick="switchVeriTab('veri-rejected',this)">
-                                    <i class="fas fa-times-circle mr-1 text-rose-500"></i> Rejected
-                                    <span class="ml-1 bg-rose-100 text-rose-700 text-[9px] font-black px-1.5 py-0.5 rounded-full border border-rose-200"><%= (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Rejected').length %></span>
-                                </button>
-                            </div>
-
-                            <!-- Pending -->
-                            <div id="veri-pending" class="veri-tab-content veri-active">
-                                <div class="table-wrap rounded-xl border border-amber-100 overflow-x-auto">
-                                    <div class="tbl-scroll">
-                                    <table class="data-table w-full text-sm">
-                                        <thead><tr class="border-b border-slate-100 bg-amber-50/40 text-slate-600 text-xs"><th class="p-3 text-left">Question</th><th class="p-3 text-left hidden md:table-cell">Station / Topic</th><th class="p-3 text-left hidden lg:table-cell">Difficulty</th><th class="p-3 text-left hidden md:table-cell">Submitted By</th><th class="p-3 text-center">Actions</th></tr></thead>
-                                        <tbody>
-                                        <% (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Pending').forEach(function(q) { %>
-                                        <tr class="border-b border-slate-50 hover:bg-amber-50/20 transition">
-                                            <td class="p-3" style="max-width:280px;"><p class="font-medium text-slate-700 text-xs line-clamp-2"><%= q.question_text %></p><span class="text-[9px] text-slate-400 font-mono">#Q<%= q.question_id %></span></td>
-                                            <td class="p-3 hidden md:table-cell text-xs"><p class="font-bold text-slate-700"><%= q.mechanic_type || 'Arcade Station' %></p><p class="text-[10px] text-slate-400"><%= q.topic_name || 'General Chemistry' %></p></td>
-                                            <td class="p-3 hidden lg:table-cell"><span class="badge badge-<%= (q.difficulty || 'Easy').toLowerCase() %>"><%= q.difficulty %></span></td>
-                                            <td class="p-3 hidden md:table-cell text-xs text-slate-600 font-bold"><%= q.teacher_name || 'Teacher' %></td>
-                                            <td class="p-3">
-                                                <div class="flex items-center justify-center gap-1.5">
-                                                    <button class="btn-icon btn-link text-emerald-600 hover:bg-emerald-100" title="Approve Challenge" onclick="confirmApproveQuestion(<%= q.question_id %>, '<%- (q.question_text||'').substring(0,40).replace(/'/g, '\\x27') %>')"><i class="fas fa-check"></i></button>
-                                                    <button class="btn-icon btn-delete" title="Reject with Feedback" onclick="openRejectModal(<%= q.question_id %>, '<%- (q.question_text||'').substring(0,40).replace(/'/g, '\\x27') %>')"><i class="fas fa-times"></i></button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        <% }) %>
-                                        </tbody>
-                                    </table>
-                                    </div>
-                                    <% if ((typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Pending').length === 0) { %><div class="py-12 text-center text-slate-400"><i class="fas fa-check-double text-3xl mb-2 block opacity-30 text-emerald-500"></i><p class="font-bold text-emerald-600 text-sm">No pending questions — all caught up!</p></div><% } %>
-                                </div>
-                            </div>
-
-                            <!-- Approved -->
-                            <div id="veri-approved" class="veri-tab-content hidden">
-                                <div class="table-wrap rounded-xl border border-emerald-100 overflow-x-auto">
-                                    <div class="tbl-scroll">
-                                    <table class="data-table w-full text-sm">
-                                        <thead><tr class="border-b border-slate-100 bg-emerald-50/40 text-slate-600 text-xs"><th class="p-3 text-left">Question</th><th class="p-3 text-left hidden md:table-cell">Station / Topic</th><th class="p-3 text-left hidden lg:table-cell">Difficulty</th><th class="p-3 text-left hidden md:table-cell">Submitted By</th><th class="p-3 text-left hidden md:table-cell">Verified By</th><th class="p-3 text-left hidden lg:table-cell">Verified At</th></tr></thead>
-                                        <tbody>
-                                        <% (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Approved').forEach(function(q) { %>
-                                        <tr class="border-b border-slate-50 hover:bg-emerald-50/20 transition">
-                                            <td class="p-3" style="max-width:240px;"><p class="font-medium text-slate-700 text-xs line-clamp-2"><%= q.question_text %></p><span class="text-[9px] text-slate-400 font-mono">#Q<%= q.question_id %></span></td>
-                                            <td class="p-3 hidden md:table-cell text-xs"><p class="font-bold text-slate-700"><%= q.mechanic_type || 'Arcade Station' %></p><p class="text-[10px] text-slate-400"><%= q.topic_name || 'General Chemistry' %></p></td>
-                                            <td class="p-3 hidden lg:table-cell"><span class="badge badge-<%= (q.difficulty || 'Easy').toLowerCase() %>"><%= q.difficulty %></span></td>
-                                            <td class="p-3 hidden md:table-cell text-xs text-slate-600 font-bold"><%= q.teacher_name || 'Teacher' %></td>
-                                            <td class="p-3 hidden md:table-cell"><span class="text-xs font-bold text-emerald-600"><i class="fas fa-shield-check mr-1"></i><%= q.verified_by_name || '—' %></span></td>
-                                            <td class="p-3 hidden lg:table-cell text-xs text-slate-400"><%= q.verified_at ? new Date(q.verified_at).toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'}) : '—' %></td>
-                                        </tr>
-                                        <% }) %>
-                                        </tbody>
-                                    </table>
-                                    </div>
-                                    <% if ((typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Approved').length === 0) { %><div class="py-12 text-center text-slate-400"><i class="fas fa-check-circle text-3xl mb-2 block opacity-30 text-emerald-500"></i><p class="font-bold text-slate-600 text-sm">No approved questions yet.</p></div><% } %>
-                                </div>
-                            </div>
-
-                            <!-- Rejected -->
-                            <div id="veri-rejected" class="veri-tab-content hidden">
-                                <div class="table-wrap rounded-xl border border-rose-100 overflow-x-auto">
-                                    <div class="tbl-scroll">
-                                    <table class="data-table w-full text-sm">
-                                        <thead><tr class="border-b border-slate-100 bg-rose-50/40 text-slate-600 text-xs"><th class="p-3 text-left">Question</th><th class="p-3 text-left hidden md:table-cell">Station / Topic</th><th class="p-3 text-left hidden md:table-cell">Submitted By</th><th class="p-3 text-left hidden md:table-cell">Verified By</th><th class="p-3 text-left">Rejection Reason</th></tr></thead>
-                                        <tbody>
-                                        <% (typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Rejected').forEach(function(q) { %>
-                                        <tr class="border-b border-slate-50 hover:bg-rose-50/20 transition">
-                                            <td class="p-3" style="max-width:200px;"><p class="font-medium text-slate-700 text-xs line-clamp-2"><%= q.question_text %></p><span class="text-[9px] text-slate-400 font-mono">#Q<%= q.question_id %></span></td>
-                                            <td class="p-3 hidden md:table-cell text-xs"><p class="font-bold text-slate-700"><%= q.mechanic_type || 'Arcade Station' %></p><p class="text-[10px] text-slate-400"><%= q.topic_name || 'General Chemistry' %></p></td>
-                                            <td class="p-3 hidden md:table-cell text-xs text-slate-600 font-bold"><%= q.teacher_name || 'Teacher' %></td>
-                                            <td class="p-3 hidden md:table-cell"><span class="text-xs font-bold text-rose-500"><i class="fas fa-shield-check mr-1"></i><%= q.verified_by_name || '—' %></span></td>
-                                            <td class="p-3" style="max-width:240px;"><p class="text-xs text-rose-600 line-clamp-3 bg-rose-50/60 p-2 rounded-lg border border-rose-200/50"><%= q.rejection_reason || '—' %></p></td>
-                                        </tr>
-                                        <% }) %>
-                                        </tbody>
-                                    </table>
-                                    </div>
-                                    <% if ((typeof pendingQuestions !== 'undefined' ? pendingQuestions : []).filter(q => q.verification_status === 'Rejected').length === 0) { %><div class="py-12 text-center text-slate-400"><i class="fas fa-times-circle text-3xl mb-2 block opacity-30 text-rose-400"></i><p class="font-bold text-slate-600 text-sm">No rejected questions.</p></div><% } %>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- Global Filter & Search Bar -->
                         <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 mb-5 space-y-3">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                                 <!-- Search -->
                                 <div class="relative sm:col-span-2 lg:col-span-2">
                                     <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
@@ -682,15 +554,6 @@
                                         <option value="Difficult">Difficult</option>
                                     </select>
                                 </div>
-                                <!-- Verification Status -->
-                                <div>
-                                    <select id="qFilterStatus" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-cyan-500" onchange="filterQuestions()">
-                                        <option value="">All Statuses</option>
-                                        <option value="Approved">Approved Only</option>
-                                        <option value="Pending">Pending Review</option>
-                                        <option value="Rejected">Rejected Only</option>
-                                    </select>
-                                </div>
                             </div>
                             <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/60 flex-wrap gap-2">
                                 <div class="flex items-center gap-3">
@@ -701,7 +564,7 @@
                                         <select id="qFilterCreator" class="bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-600 focus:ring-1 focus:ring-cyan-500" onchange="filterQuestions()">
                                             <option value="">All Authors</option>
                                             <option value="Admin">Admin Created</option>
-                                            <option value="Teacher">Teacher Submitted</option>
+                                            <option value="Teacher">Teacher Authored</option>
                                         </select>
                                     </div>
                                 </div>
@@ -718,9 +581,6 @@
                                 <span id="qBulkSelectedCount">0 selected</span>
                             </div>
                             <div class="flex items-center gap-2">
-                                <button onclick="bulkApproveQuestions()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer">
-                                    <i class="fas fa-check"></i> Bulk Approve
-                                </button>
                                 <button onclick="bulkDeleteQuestions()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer">
                                     <i class="fas fa-trash-can"></i> Bulk Deactivate
                                 </button>
@@ -739,8 +599,7 @@
                                         <th class="p-3 text-left">Arcade Station / Level</th>
                                         <th class="p-3 text-left hidden md:table-cell">Difficulty</th>
                                         <th class="p-3 text-left hidden lg:table-cell">Params</th>
-                                        <th class="p-3 text-left hidden xl:table-cell">Author</th>
-                                        <th class="p-3 text-left hidden md:table-cell">Status</th>
+                                        <th class="p-3 text-left hidden md:table-cell">Author</th>
                                         <th class="p-3 text-center">Actions</th>
                                     </tr>
                                 </thead>
@@ -761,7 +620,6 @@
                                     data-level="<%= q.level_number %>"
                                     data-machine="<%= (q.machine_name || '').toLowerCase() %>"
                                     data-diff="<%= q.difficulty %>"
-                                    data-status="<%= q.verification_status %>"
                                     data-role="<%= q.teacher_role || (q.teacher_id ? 'Teacher' : 'Admin') %>">
                                     <td class="p-3 text-center">
                                         <input type="checkbox" class="q-row-check rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" value="<%= q.question_id %>" onchange="updateQuestionBulkBar()">
@@ -808,38 +666,15 @@
                                             <span class="text-amber-700"><i class="fas fa-star mr-1 text-[10px]"></i><%= q.points || 1 %> pt</span>
                                         </div>
                                     </td>
-                                    <td class="p-3 hidden xl:table-cell text-xs text-slate-600">
+                                    <td class="p-3 hidden md:table-cell text-xs text-slate-600">
                                         <p class="font-bold text-slate-700 truncate"><%= q.teacher_name || 'System Admin' %></p>
                                         <span class="text-[9px] uppercase tracking-wider font-extrabold text-indigo-500"><%= q.teacher_role || 'Admin' %></span>
-                                    </td>
-                                    <td class="p-3 hidden md:table-cell">
-                                        <% if (q.verification_status === 'Approved') { %>
-                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                                <i class="fas fa-check-circle text-emerald-600"></i> Approved
-                                            </span>
-                                        <% } else if (q.verification_status === 'Pending') { %>
-                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
-                                                <i class="fas fa-clock text-amber-600"></i> Pending
-                                            </span>
-                                        <% } else { %>
-                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200" title="<%= q.rejection_reason || 'Rejected' %>">
-                                                <i class="fas fa-times-circle text-rose-600"></i> Rejected
-                                            </span>
-                                        <% } %>
                                     </td>
                                     <td class="p-3">
                                         <div class="flex items-center justify-center gap-1.5">
                                             <button class="btn-icon btn-edit" title="Edit Challenge" onclick='openAuthorModal(<%- JSON.stringify(q) %>)'>
                                                 <i class="fas fa-pen"></i>
                                             </button>
-                                            <% if (q.verification_status === 'Pending') { %>
-                                                <button class="btn-icon bg-emerald-100 text-emerald-700 hover:bg-emerald-200" title="Quick Approve" onclick="quickApproveQuestion(<%= q.question_id %>)">
-                                                    <i class="fas fa-check"></i>
-                                                </button>
-                                                <button class="btn-icon bg-rose-100 text-rose-700 hover:bg-rose-200" title="Quick Reject" onclick="quickRejectQuestion(<%= q.question_id %>)">
-                                                    <i class="fas fa-xmark"></i>
-                                                </button>
-                                            <% } %>
                                             <button class="btn-icon btn-delete" title="Deactivate" onclick="confirmDeleteArcadeQuestion(<%= q.question_id %>, '<%- (q.question_code||'Q').replace(/'/g, '\\x27') %>')">
                                                 <i class="fas fa-trash"></i>
                                             </button>
@@ -931,8 +766,8 @@
                         <div class="mb-5 p-4 bg-indigo-50 border border-indigo-100 rounded-xl flex items-start gap-3">
                             <i class="fas fa-circle-info text-indigo-400 mt-0.5 text-lg"></i>
                             <div class="text-sm">
-                                <p class="font-bold text-indigo-800">Admin Bulk Import — Auto-Approved</p>
-                                <p class="text-indigo-500 mt-0.5 text-xs">Questions imported by an admin are automatically approved and skip the verification queue. Every row undergoes strict pre-flight validation before insertion.</p>
+                                <p class="font-bold text-indigo-800">Bulk Question Import — Pre-flight Validated</p>
+                                <p class="text-indigo-500 mt-0.5 text-xs">Imported questions are published immediately to the Question Bank. Every row undergoes strict pre-flight validation before insertion.</p>
                             </div>
                         </div>
 
@@ -1447,34 +1282,6 @@
     </div>
 </div>
 
-<!-- ════════ MODAL: REJECT QUESTION ════════ -->
-<div id="modalRejectQuestion" class="modal-overlay">
-    <div class="modal-box modal-box-sm p-0">
-        <div class="flex items-center justify-between p-6 border-b border-slate-100">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center"><i class="fas fa-times-circle text-rose-500"></i></div>
-                <div>
-                    <h3 class="font-black text-indigo-900 text-base">Reject Question</h3>
-                    <p class="text-xs text-slate-400" id="rejectQuestionPreview"></p>
-                </div>
-            </div>
-            <button onclick="closeModal('modalRejectQuestion')" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 transition flex items-center justify-center"><i class="fas fa-times"></i></button>
-        </div>
-        <div class="p-6 space-y-4">
-            <input type="hidden" id="rejectQuestionId">
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wider">Rejection Reason <span class="text-rose-500">*</span></label>
-                <textarea id="rejectReasonText" rows="4" placeholder="Explain why this question is being rejected (required)…" class="fi resize-none text-sm"></textarea>
-                <p class="text-[10px] text-slate-400 mt-1">This reason will be visible to the teacher who submitted the question.</p>
-            </div>
-            <div class="flex gap-3 pt-2">
-                <button onclick="closeModal('modalRejectQuestion')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition">Cancel</button>
-                <button onclick="submitReject()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition shadow-md"><i class="fas fa-times-circle mr-1"></i> Confirm Rejection</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- ════════ MODAL: CONFIRM (generic) ════════ -->
 <div id="modalConfirm" class="modal-overlay">
     <div class="modal-box modal-box-sm p-8 text-center">
@@ -1544,7 +1351,6 @@ function filterQuestions() {
     const q = (document.getElementById('qSearch')?.value || '').toLowerCase().trim();
     const lvl = document.getElementById('qFilterLevel')?.value || '';
     const diff = document.getElementById('qFilterDifficulty')?.value || '';
-    const stat = document.getElementById('qFilterStatus')?.value || '';
     const creator = document.getElementById('qFilterCreator')?.value || '';
     let visible = 0;
 
@@ -1555,29 +1361,27 @@ function filterQuestions() {
         const machine = (row.dataset.machine || '').toLowerCase();
         const rowLvl = row.dataset.level || '';
         const rowDiff = row.dataset.diff || '';
-        const rowStatus = row.dataset.status || '';
         const rowRole = row.dataset.role || '';
 
         const matchText = !q || code.includes(q) || prompt.includes(q) || ans.includes(q) || machine.includes(q);
         const matchLvl = !lvl || rowLvl === lvl;
         const matchDiff = !diff || rowDiff === diff;
-        const matchStat = !stat || rowStatus === stat;
         const matchCreator = !creator || (creator === 'Admin' ? (rowRole === 'Admin') : (rowRole === 'Teacher'));
 
-        const show = matchText && matchLvl && matchDiff && matchStat && matchCreator;
+        const show = matchText && matchLvl && matchDiff && matchCreator;
         row.style.display = show ? '' : 'none';
         if (show) visible++;
     });
 
-    const countLabel = document.getElementById('qCountLabel');
-    if (countLabel) countLabel.textContent = `Showing ${visible} question(s)`;
+    document.querySelectorAll('#qCountLabel, .q-count-label').forEach(el => {
+        el.textContent = `Showing ${visible} question(s)`;
+    });
 }
 
 function resetQuestionFilters() {
     if (document.getElementById('qSearch')) document.getElementById('qSearch').value = '';
     if (document.getElementById('qFilterLevel')) document.getElementById('qFilterLevel').value = '';
     if (document.getElementById('qFilterDifficulty')) document.getElementById('qFilterDifficulty').value = '';
-    if (document.getElementById('qFilterStatus')) document.getElementById('qFilterStatus').value = '';
     if (document.getElementById('qFilterCreator')) document.getElementById('qFilterCreator').value = '';
     filterQuestions();
 }
@@ -2659,8 +2463,7 @@ async function submitAuthorQuestion(e) {
         difficulty: difficulty,
         points: points,
         time_limit_s: timeLimit,
-        teacher_id: teacherId,
-        verification_status: 'Approved' // Admin auto-approval
+        teacher_id: teacherId
     };
 
     const url = qid ? `/admin/gqb/questions/${qid}` : '/admin/gqb/questions';
@@ -2674,7 +2477,7 @@ async function submitAuthorQuestion(e) {
         });
         const data = await res.json();
         if (data.success) {
-            showToast(qid ? 'Arcade challenge updated & approved!' : 'Arcade challenge created & authorized!', 'success');
+            showToast(qid ? 'Arcade challenge updated!' : 'Arcade challenge published!', 'success');
             closeModal('modalQuestion');
             refreshAdminContent({ message: 'Updating question bank...' });
         } else {
@@ -2713,56 +2516,6 @@ function confirmDeleteArcadeQuestion(id, code) {
     });
 }
 
-function quickApproveQuestion(qid) {
-    showConfirm({
-        icon: 'fas fa-check-circle',
-        iconBg: 'bg-emerald-100',
-        iconColor: 'text-emerald-600',
-        title: 'Approve Challenge?',
-        desc: 'This arcade lab challenge will be immediately approved and verified for student gameplay.',
-        btnLabel: 'Yes, Approve',
-        btnColor: 'bg-emerald-600',
-        onConfirm: async () => {
-            closeModal('modalConfirm');
-            try {
-                const res = await fetch(`/admin/gqb/questions/${qid}/approve`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
-                });
-                const data = await res.json();
-                if (data.success) {
-                    showToast('Arcade question approved!', 'success');
-                    refreshAdminContent({ message: 'Approving question...' });
-                } else {
-                    showToast(data.message || 'Failed to approve.', 'error');
-                }
-            } catch (_) {
-                showToast('Network error.', 'error');
-            }
-        }
-    });
-}
-
-function quickRejectQuestion(qid) {
-    const reason = prompt('Please enter a rejection reason or guidance for the teacher:') || '';
-    if (!reason.trim()) return;
-    fetch(`/admin/gqb/questions/${qid}/reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rejection_reason: reason.trim() })
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
-            showToast('Question rejected with feedback sent to teacher.', 'info');
-            refreshAdminContent({ message: 'Rejecting question...' });
-        } else {
-            showToast(data.message || 'Rejection failed.', 'error');
-        }
-    })
-    .catch(() => showToast('Network error.', 'error'));
-}
-
 function toggleSelectAllQuestions(masterCheck) {
     const isChecked = masterCheck.checked;
     document.querySelectorAll('.q-row').forEach(row => {
@@ -2789,39 +2542,6 @@ function updateQuestionBulkBar() {
 
 function getSelectedQuestionIds() {
     return Array.from(document.querySelectorAll('.q-row-check:checked')).map(c => parseInt(c.value, 10));
-}
-
-async function bulkApproveQuestions() {
-    const ids = getSelectedQuestionIds();
-    if (!ids.length) return;
-    showConfirm({
-        icon: 'fas fa-check-double',
-        iconBg: 'bg-emerald-100',
-        iconColor: 'text-emerald-600',
-        title: `Approve ${ids.length} Challenge(s)?`,
-        desc: `This will mark ${ids.length} selected arcade lab question(s) as Approved and immediately available to students in-game.`,
-        btnLabel: 'Yes, Approve Selected',
-        btnColor: 'bg-emerald-600',
-        onConfirm: async () => {
-            closeModal('modalConfirm');
-            try {
-                const res = await fetch('/admin/gqb/questions/bulk-approve', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    showToast(`Approved ${data.count || ids.length} questions!`, 'success');
-                    refreshAdminContent({ message: 'Bulk approving questions...' });
-                } else {
-                    showToast(data.message || 'Bulk approval failed.', 'error');
-                }
-            } catch (e) {
-                showToast('Network error during bulk approval.', 'error');
-            }
-        }
-    });
 }
 
 async function bulkDeleteQuestions() {
@@ -3097,50 +2817,6 @@ async function importQuestions() {
 
 function downloadQBTemplate() { window.location.href = '/admin/gqb/questions/template'; }
 
-// ─── VERIFICATION ───
-function switchVeriTab(tabId, btn) {
-    document.querySelectorAll('.veri-tab-content').forEach(el => { el.classList.remove('veri-active'); el.classList.add('hidden'); });
-    document.getElementById(tabId).classList.remove('hidden');
-    document.getElementById(tabId).classList.add('veri-active');
-    document.querySelectorAll('.veri-tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-}
-function confirmApproveQuestion(qId, preview) {
-    showConfirm({
-        icon:'fas fa-check-circle', iconBg:'bg-emerald-100', iconColor:'text-emerald-600',
-        title:'Approve Question?',
-        desc:`"${preview}…" will be marked Approved and available for use in assessments.`,
-        btnLabel:'Approve', btnColor:'bg-emerald-600',
-        onConfirm: async () => {
-            closeModal('modalConfirm');
-            try {
-                const res  = await fetch(`/admin/gqb/questions/${qId}/approve`,{method:'POST'});
-                const data = await res.json();
-                if (data.success) { showToast('Question approved!','success'); refreshAdminContent({ message: 'Approving question...' }); }
-                else showToast(data.message||'Failed.','error');
-            } catch(_) { showToast('Network error.','error'); }
-        },
-    });
-}
-function openRejectModal(qId, preview) {
-    document.getElementById('rejectQuestionId').value = qId;
-    document.getElementById('rejectQuestionPreview').textContent = `"${preview}…"`;
-    document.getElementById('rejectReasonText').value = '';
-    openModal('modalRejectQuestion');
-}
-async function submitReject() {
-    const qId    = document.getElementById('rejectQuestionId').value;
-    const reason = document.getElementById('rejectReasonText').value.trim();
-    if (!reason) { document.getElementById('rejectReasonText').classList.add('invalid'); showToast('Please enter a rejection reason.','error'); return; }
-    document.getElementById('rejectReasonText').classList.remove('invalid');
-    try {
-        const res  = await fetch(`/admin/gqb/questions/${qId}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rejection_reason:reason})});
-        const data = await res.json();
-        if (data.success) { showToast('Question rejected.','warning'); closeModal('modalRejectQuestion'); refreshAdminContent({ message: 'Rejecting question...' }); }
-        else showToast(data.message||'Failed.','error');
-    } catch(_) { showToast('Network error.','error'); }
-}
-
 // ─── INIT ───
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof updateQModeFields === 'function') updateQModeFields();
@@ -3333,13 +3009,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     sub: e.event_title + (e.subject_name ? ' · ' + e.subject_name : ''),
                     time: fmtDate(e.event_date),
                     link: '/admin/academic_management', linkLabel: 'View'
-                })),
-                ...d.pendingQuestions.map(q => ({
-                    icon: 'fas fa-robot', iconBg: 'bg-indigo-50', iconColor: 'text-indigo-500',
-                    title: 'AI Question Awaiting Approval',
-                    sub: q.question_text.substring(0, 55) + (q.question_text.length > 55 ? '…' : ''),
-                    time: timeAgo(q.created_at),
-                    link: '/admin/gaming_question_bank', linkLabel: 'Review'
                 })),
             ];
 

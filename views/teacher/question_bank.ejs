@@ -96,8 +96,8 @@
             transform: translateY(-2px);
         }
 
-        /* ── Status badges ── */
-        .badge-status {
+        /* ── Author badges ── */
+        .badge-author {
             display: inline-flex;
             align-items: center;
             gap: 5px;
@@ -108,22 +108,16 @@
             letter-spacing: 0.02em;
         }
 
-        .badge-approved {
-            background: #dcfce7;
-            color: #15803d;
-            border: 1px solid #bbf7d0;
+        .badge-mine {
+            background: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
         }
 
-        .badge-pending {
-            background: #fef3c7;
-            color: #92400e;
-            border: 1px solid #fde68a;
-        }
-
-        .badge-rejected {
-            background: #fee2e2;
-            color: #991b1b;
-            border: 1px solid #fecaca;
+        .badge-shared {
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #e2e8f0;
         }
 
         .diff-easy {
@@ -595,18 +589,24 @@
                                 <% } %>
 
                                     <!-- 1. Top KPI Summary Cards -->
+                                    <% const _myQCount = typeof myQuestionsCount !== 'undefined' ? myQuestionsCount : questions.filter(q => q.teacher_id && Number(q.teacher_id) === Number(user.user_id)).length; %>
+                                    <% const _diffCounts = typeof difficultyCounts !== 'undefined' ? difficultyCounts : {
+                                        easy: questions.filter(q => q.difficulty === 'Easy').length,
+                                        average: questions.filter(q => q.difficulty === 'Average').length,
+                                        difficult: questions.filter(q => q.difficulty === 'Difficult').length
+                                    }; %>
                                     <div id="qbankKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                                         <div
                                             class="bg-white p-5 rounded-2xl border border-cyan-100/80 shadow-sm flex items-center justify-between">
                                             <div>
                                                 <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                                    Total Questions
+                                                    Active Questions
                                                 </p>
                                                 <h3 class="text-2xl font-black text-slate-800 mt-1">
                                                     <%= totalQuestions %>
                                                 </h3>
                                                 <p class="text-[11px] text-cyan-600 font-medium mt-0.5">
-                                                    <%= topicCount %> Stations Active
+                                                    Ready for Assessments
                                                 </p>
                                             </div>
                                             <div
@@ -616,55 +616,58 @@
                                         </div>
 
                                         <div
+                                            class="bg-white p-5 rounded-2xl border border-indigo-100/80 shadow-sm flex items-center justify-between">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                                    My Authored
+                                                </p>
+                                                <h3 class="text-2xl font-black text-indigo-600 mt-1">
+                                                    <%= _myQCount %>
+                                                </h3>
+                                                <p class="text-[11px] text-indigo-600 font-medium mt-0.5">Published
+                                                    Instantly</p>
+                                            </div>
+                                            <div
+                                                class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-pen-nib"></i>
+                                            </div>
+                                        </div>
+
+                                        <div
                                             class="bg-white p-5 rounded-2xl border border-emerald-100/80 shadow-sm flex items-center justify-between">
                                             <div>
                                                 <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                                    Approved & Live
+                                                    Stations Covered
                                                 </p>
                                                 <h3 class="text-2xl font-black text-emerald-600 mt-1">
-                                                    <%= approvedCount %>
+                                                    <%= topicCount %><span class="text-sm font-bold text-slate-400"> / 12</span>
                                                 </h3>
-                                                <p class="text-[11px] text-emerald-600 font-medium mt-0.5">Ready for
-                                                    Gameplay</p>
+                                                <p class="text-[11px] text-emerald-600 font-medium mt-0.5">Arcade Lab
+                                                    Levels</p>
                                             </div>
                                             <div
                                                 class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
-                                                <i class="fas fa-check-double"></i>
+                                                <i class="fas fa-flask-vial"></i>
                                             </div>
                                         </div>
 
                                         <div
-                                            class="bg-white p-5 rounded-2xl border border-amber-100/80 shadow-sm flex items-center justify-between">
+                                            class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
                                             <div>
                                                 <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                                    Pending Review
+                                                    Difficulty Mix
                                                 </p>
-                                                <h3 class="text-2xl font-black text-amber-600 mt-1">
-                                                    <%= pendingCount %>
-                                                </h3>
-                                                <p class="text-[11px] text-amber-600 font-medium mt-0.5">Admin Queue</p>
+                                                <div class="flex items-center gap-2 mt-1.5 text-xs font-extrabold">
+                                                    <span class="px-2 py-0.5 rounded-md diff-easy" title="Easy"><%= _diffCounts.easy %>E</span>
+                                                    <span class="px-2 py-0.5 rounded-md diff-average" title="Average"><%= _diffCounts.average %>A</span>
+                                                    <span class="px-2 py-0.5 rounded-md diff-difficult" title="Difficult"><%= _diffCounts.difficult %>D</span>
+                                                </div>
+                                                <p class="text-[11px] text-slate-500 font-medium mt-1">Easy · Avg ·
+                                                    Hard</p>
                                             </div>
                                             <div
-                                                class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
-                                                <i class="fas fa-hourglass-half"></i>
-                                            </div>
-                                        </div>
-
-                                        <div
-                                            class="bg-white p-5 rounded-2xl border border-rose-100/80 shadow-sm flex items-center justify-between">
-                                            <div>
-                                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                                    Needs Revision
-                                                </p>
-                                                <h3 class="text-2xl font-black text-rose-600 mt-1">
-                                                    <%= rejectedCount %>
-                                                </h3>
-                                                <p class="text-[11px] text-rose-600 font-medium mt-0.5">Feedback
-                                                    Provided</p>
-                                            </div>
-                                            <div
-                                                class="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
-                                                <i class="fas fa-triangle-exclamation"></i>
+                                                class="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-xl">
+                                                <i class="fas fa-layer-group"></i>
                                             </div>
                                         </div>
                                     </div>
@@ -678,17 +681,6 @@
                                                 onclick="switchMainTab('repo')">
                                                 <i class="fas fa-boxes-stacked text-cyan-600"></i>
                                                 <span>Question Repository</span>
-                                            </button>
-                                            <button class="tab-btn" id="tabNav-status"
-                                                onclick="switchMainTab('status')">
-                                                <i class="fas fa-shield-halved text-amber-500"></i>
-                                                <span>Approval Queue</span>
-                                                <% if (pendingCount> 0 || rejectedCount > 0) { %>
-                                                    <span
-                                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700">
-                                                        <%= pendingCount + rejectedCount %>
-                                                    </span>
-                                                    <% } %>
                                             </button>
                                             <button class="tab-btn" id="tabNav-telemetry"
                                                 onclick="switchMainTab('telemetry')">
@@ -744,12 +736,11 @@
                                                     <option value="Difficult">Difficult</option>
                                                 </select>
 
-                                                <select id="repoStatusFilter" onchange="filterQuestions()"
+                                                <select id="repoOwnerFilter" onchange="filterQuestions()"
                                                     class="filter-select">
-                                                    <option value="">All Statuses</option>
-                                                    <option value="Approved">Approved Only</option>
-                                                    <option value="Pending">Pending Review</option>
-                                                    <option value="Rejected">Revision Needed</option>
+                                                    <option value="">All Authors</option>
+                                                    <option value="mine">My Questions</option>
+                                                    <option value="shared">Shared / System Bank</option>
                                                 </select>
                                             </div>
                                         </div>
@@ -771,11 +762,12 @@
                                                 <% } %>
 
                                                     <% questions.forEach(function(q) { %>
+                                                        <% const isOwnQuestion = q.teacher_id && Number(q.teacher_id) === Number(user.user_id); %>
                                                         <div class="q-card p-5 flex flex-col justify-between"
                                                             data-qid="<%= q.question_id %>"
                                                             data-level="<%= q.level_number %>"
                                                             data-diff="<%= q.difficulty %>"
-                                                            data-status="<%= q.verification_status %>"
+                                                            data-owner="<%= isOwnQuestion ? 'mine' : 'shared' %>"
                                                             data-prompt="<%= (q.prompt || '').toLowerCase() %>"
                                                             data-code="<%= (q.question_code || '').toLowerCase() %>"
                                                             data-ans="<%= (q.answer_text || '').toLowerCase() %>">
@@ -796,23 +788,15 @@
                                                                     </div>
 
                                                                     <div>
-                                                                        <% if (q.verification_status==='Approved' ) { %>
-                                                                            <span class="badge-status badge-approved"><i
-                                                                                    class="fas fa-check-circle"></i>
-                                                                                Live</span>
-                                                                            <% } else if
-                                                                                (q.verification_status==='Pending' ) {
-                                                                                %>
-                                                                                <span
-                                                                                    class="badge-status badge-pending"><i
-                                                                                        class="fas fa-clock"></i>
-                                                                                    Pending</span>
-                                                                                <% } else { %>
-                                                                                    <span
-                                                                                        class="badge-status badge-rejected"><i
-                                                                                            class="fas fa-circle-exclamation"></i>
-                                                                                        Revision</span>
-                                                                                    <% } %>
+                                                                        <% if (isOwnQuestion) { %>
+                                                                            <span class="badge-author badge-mine"><i
+                                                                                    class="fas fa-user-check"></i>
+                                                                                My Question</span>
+                                                                        <% } else { %>
+                                                                            <span class="badge-author badge-shared" title="<%= q.teacher_name || 'System Bank' %>"><i
+                                                                                    class="fas fa-globe"></i>
+                                                                                <%= q.teacher_role === 'Teacher' ? (q.teacher_name || 'Shared') : 'System Bank' %></span>
+                                                                        <% } %>
                                                                     </div>
                                                                 </div>
 
@@ -920,24 +904,30 @@
                                                                     </div>
 
                                                                     <div class="flex items-center gap-1">
-                                                                        <button
-                                                                            onclick="openLinkDrawer(<%= q.question_id %>)"
-                                                                            title="Link to Assessment"
-                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 transition cursor-pointer">
-                                                                            <i class="fas fa-link"></i>
-                                                                        </button>
-                                                                        <button
-                                                                            onclick="openEditModal(<%= q.question_id %>)"
-                                                                            title="Edit Question"
-                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer">
-                                                                            <i class="fas fa-pen"></i>
-                                                                        </button>
-                                                                        <button
-                                                                            onclick="deleteQuestion(<%= q.question_id %>)"
-                                                                            title="Deactivate"
-                                                                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
-                                                                            <i class="fas fa-trash-can"></i>
-                                                                        </button>
+                                                                        <% if (isOwnQuestion) { %>
+                                                                            <button
+                                                                                onclick="openLinkDrawer(<%= q.question_id %>)"
+                                                                                title="Link to Assessment"
+                                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 transition cursor-pointer">
+                                                                                <i class="fas fa-link"></i>
+                                                                            </button>
+                                                                            <button
+                                                                                onclick="openEditModal(<%= q.question_id %>)"
+                                                                                title="Edit Question"
+                                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer">
+                                                                                <i class="fas fa-pen"></i>
+                                                                            </button>
+                                                                            <button
+                                                                                onclick="deleteQuestion(<%= q.question_id %>)"
+                                                                                title="Deactivate"
+                                                                                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                                                                                <i class="fas fa-trash-can"></i>
+                                                                            </button>
+                                                                        <% } else { %>
+                                                                            <span class="text-[10px] font-bold text-slate-400 px-2 py-1 rounded-lg bg-slate-50 border border-slate-100" title="Available for use in assessments (read-only)">
+                                                                                <i class="fas fa-lock text-[9px] mr-1"></i>Read-only
+                                                                            </span>
+                                                                        <% } %>
                                                                     </div>
                                                                 </div>
 
@@ -947,209 +937,7 @@
                                         </div>
 
                                         <!-- ════════════════════════════════════════════════════════════════ -->
-                                        <!-- TAB 2: APPROVAL QUEUE & QUALITY CONTROL                         -->
-                                        <!-- ════════════════════════════════════════════════════════════════ -->
-                                        <div id="tabContent-status" class="hidden space-y-4">
-                                            <div class="flex gap-2 border-b border-slate-200 pb-3">
-                                                <button
-                                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-sm"
-                                                    id="subtab-pending-btn" onclick="switchSubQueue('pending')">
-                                                    <i class="fas fa-clock mr-1.5"></i> Pending Review (<%= pendingCount
-                                                        %>)
-                                                </button>
-                                                <button
-                                                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
-                                                    id="subtab-approved-btn" onclick="switchSubQueue('approved')">
-                                                    <i class="fas fa-check-circle mr-1.5 text-emerald-500"></i> Approved
-                                                    & Active (
-                                                    <%= approvedCount %>)
-                                                </button>
-                                                <button
-                                                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
-                                                    id="subtab-rejected-btn" onclick="switchSubQueue('rejected')">
-                                                    <i class="fas fa-circle-exclamation mr-1.5 text-rose-500"></i>
-                                                    Revision
-                                                    Requested (<%= rejectedCount %>)
-                                                </button>
-                                            </div>
-
-                                            <!-- Sub-queue 1: Pending -->
-                                            <div id="subqueue-pending" class="space-y-3">
-                                                <% const pendingItems=questions.filter(q=> q.verification_status ===
-                                                    'Pending'); %>
-                                                    <% if (pendingItems.length===0) { %>
-                                                        <div
-                                                            class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
-                                                            <i
-                                                                class="fas fa-circle-check text-4xl mb-3 text-emerald-400 block"></i>
-                                                            <h4 class="text-base font-bold text-slate-700">All Caught
-                                                                Up!</h4>
-                                                            <p class="text-xs text-slate-400 mt-1">You have no questions
-                                                                waiting for
-                                                                administrator review.</p>
-                                                        </div>
-                                                        <% } %>
-
-                                                            <% pendingItems.forEach(function(q) { %>
-                                                                <div
-                                                                    class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                                                    <div class="space-y-1.5 max-w-2xl">
-                                                                        <div class="flex items-center gap-2">
-                                                                            <span
-                                                                                class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">Pending
-                                                                                Review</span>
-                                                                            <span
-                                                                                class="text-xs font-bold text-cyan-800">Level
-                                                                                <%= q.level_number %>: <%=
-                                                                                        q.machine_name %>
-                                                                            </span>
-                                                                        </div>
-                                                                        <h4 class="text-sm font-bold text-slate-800 chem-formula-prompt">
-                                                                            <%= q.prompt %>
-                                                                        </h4>
-                                                                        <p class="text-xs text-slate-500 font-mono">
-                                                                            Target Answer:
-                                                                            <strong>
-                                                                                <%= q.answer_text %>
-                                                                            </strong>
-                                                                        </p>
-                                                                    </div>
-
-                                                                    <div class="flex items-center gap-2 flex-shrink-0">
-                                                                        <button
-                                                                            onclick="openEditModal(<%= q.question_id %>)"
-                                                                            class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                                                                            <i
-                                                                                class="fas fa-pen mr-1 text-cyan-600"></i>
-                                                                            Edit
-                                                                        </button>
-                                                                        <button
-                                                                            onclick="cancelSubmission(<%= q.question_id %>)"
-                                                                            class="px-3.5 py-2 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50">
-                                                                            <i class="fas fa-ban mr-1"></i> Cancel
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                                <% }); %>
-                                            </div>
-
-                                            <!-- Sub-queue 2: Approved -->
-                                            <div id="subqueue-approved" class="hidden space-y-3">
-                                                <% const approvedItems=questions.filter(q=> q.verification_status ===
-                                                    'Approved');
-                                                    %>
-                                                    <% approvedItems.forEach(function(q) { %>
-                                                        <div
-                                                            class="bg-white p-5 rounded-2xl border border-emerald-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                                            <div class="space-y-1.5 max-w-2xl">
-                                                                <div class="flex items-center gap-2">
-                                                                    <span
-                                                                        class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">✓
-                                                                        In-Game Rotation</span>
-                                                                    <span class="text-xs font-bold text-slate-700">Level
-                                                                        <%= q.level_number %>: <%= q.machine_name %>
-                                                                    </span>
-                                                                </div>
-                                                                <h4 class="text-sm font-bold text-slate-800 chem-formula-prompt">
-                                                                    <%= q.prompt %>
-                                                                </h4>
-                                                                <p class="text-xs text-slate-500 font-mono">Target:
-                                                                    <strong>
-                                                                        <%= q.answer_text %>
-                                                                    </strong>
-                                                                </p>
-                                                            </div>
-
-                                                            <div class="text-right text-xs text-slate-400">
-                                                                <span
-                                                                    class="inline-flex items-center gap-1 text-emerald-600 font-bold">
-                                                                    <i class="fas fa-shield-check"></i> Verified
-                                                                </span>
-                                                                <p class="text-[11px] mt-0.5">
-                                                                    <%= q.verified_at ? new
-                                                                        Date(q.verified_at).toLocaleDateString()
-                                                                        : 'Active' %>
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                        <% }); %>
-                                            </div>
-
-                                            <!-- Sub-queue 3: Revision Requested -->
-                                            <div id="subqueue-rejected" class="hidden space-y-3">
-                                                <% const rejectedItems=questions.filter(q=> q.verification_status ===
-                                                    'Rejected');
-                                                    %>
-                                                    <% if (rejectedItems.length===0) { %>
-                                                        <div
-                                                            class="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400">
-                                                            <i
-                                                                class="fas fa-thumbs-up text-4xl mb-3 text-indigo-400 block"></i>
-                                                            <h4 class="text-base font-bold text-slate-700">No Revisions
-                                                                Needed</h4>
-                                                            <p class="text-xs text-slate-400 mt-1">All of your
-                                                                submissions have
-                                                                either passed or are currently in review.</p>
-                                                        </div>
-                                                        <% } %>
-
-                                                            <% rejectedItems.forEach(function(q) { %>
-                                                                <div
-                                                                    class="bg-white p-6 rounded-2xl border-2 border-rose-200 shadow-sm space-y-3">
-                                                                    <div class="flex items-start justify-between gap-4">
-                                                                        <div>
-                                                                            <div class="flex items-center gap-2 mb-1.5">
-                                                                                <span
-                                                                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">Revision
-                                                                                    Requested</span>
-                                                                                <span
-                                                                                    class="text-xs font-bold text-slate-600">Level
-                                                                                    <%= q.level_number %>: <%=
-                                                                                            q.machine_name %>
-                                                                                </span>
-                                                                            </div>
-                                                                            <h4
-                                                                                class="text-sm font-bold text-slate-800 chem-formula-prompt">
-                                                                                <%= q.prompt %>
-                                                                            </h4>
-                                                                            <p
-                                                                                class="text-xs text-slate-500 font-mono mt-1">
-                                                                                Submitted Answer: <strong>
-                                                                                    <%= q.answer_text %>
-                                                                                </strong></p>
-                                                                        </div>
-
-                                                                        <button
-                                                                            onclick="openReviseModal(<%= q.question_id %>)"
-                                                                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm flex-shrink-0 cursor-pointer">
-                                                                            <i class="fas fa-wrench"></i> Revise &
-                                                                            Resubmit
-                                                                        </button>
-                                                                    </div>
-
-                                                                    <!-- Admin Feedback Callout Box -->
-                                                                    <% if (q.rejection_reason) { %>
-                                                                        <div
-                                                                            class="bg-rose-50 border border-rose-200/80 p-3.5 rounded-xl flex items-start gap-3 text-xs text-rose-800">
-                                                                            <i
-                                                                                class="fas fa-comment-dots text-rose-500 mt-0.5 text-base"></i>
-                                                                            <div>
-                                                                                <span
-                                                                                    class="font-black uppercase tracking-wider text-[10px] block text-rose-900 mb-0.5">Administrator
-                                                                                    Review Feedback:</span>
-                                                                                <p class="font-semibold">
-                                                                                    <%= q.rejection_reason %>
-                                                                                </p>
-                                                                            </div>
-                                                                        </div>
-                                                                        <% } %>
-                                                                </div>
-                                                                <% }); %>
-                                            </div>
-                                        </div>
-
-                                        <!-- ════════════════════════════════════════════════════════════════ -->
-                                        <!-- TAB 3: GAMEPLAY TELEMETRY & PERFORMANCE GAPS                   -->
+                                        <!-- TAB 2: GAMEPLAY TELEMETRY & PERFORMANCE GAPS                   -->
                                         <!-- ════════════════════════════════════════════════════════════════ -->
                                         <div id="tabContent-telemetry" class="hidden space-y-6">
                                             <!-- Class Selection & Summary Header -->
@@ -1384,13 +1172,12 @@
                 </button>
             </div>
 
-            <!-- Admin Approval Notification Banner -->
+            <!-- Instant Publish Notice Banner -->
             <div
-                class="bg-amber-50/80 border-b border-amber-200/80 px-6 py-3 flex items-center gap-3 text-xs text-amber-900">
-                <i class="fas fa-shield-halved text-amber-600 text-sm"></i>
-                <span><strong>Quality Control:</strong> All newly authored or revised questions enter <strong>Pending
-                        Review</strong> and must be approved by an administrator before appearing in student arcade
-                    sessions.</span>
+                class="bg-cyan-50/80 border-b border-cyan-200/80 px-6 py-3 flex items-center gap-3 text-xs text-cyan-900">
+                <i class="fas fa-bolt text-cyan-600 text-sm"></i>
+                <span><strong>Instant Publishing:</strong> Newly authored and updated questions are published immediately
+                    and can be used right away in your assessments and student arcade sessions.</span>
             </div>
 
             <form id="authorForm" onsubmit="requestSubmitQuestion(event)" class="p-6 space-y-6">
@@ -1636,7 +1423,7 @@
                     </button>
                     <button type="submit" id="btnSubmitAuthor"
                         class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-extrabold text-xs shadow-md shadow-cyan-200 cursor-pointer">
-                        <i class="fas fa-paper-plane mr-1.5"></i> Submit for Admin Approval
+                        <i class="fas fa-bolt mr-1.5"></i> Publish Question
                     </button>
                 </div>
             </form>
@@ -1702,8 +1489,8 @@
             </div>
             <div class="p-6 space-y-3">
                 <p class="text-xs text-slate-600 leading-relaxed" id="authorSaveConfirmMsg">
-                    Are you sure you want to submit this chemistry challenge for administrator review? Once approved, it
-                    will be included in student arcade sessions.
+                    Are you sure you want to publish this chemistry challenge? It will be immediately added to the
+                    Question Bank and available for assessments and student arcade sessions.
                 </p>
                 <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs space-y-2">
                     <div class="flex items-center justify-between">
@@ -1799,7 +1586,7 @@
 
         <div class="p-6 flex-1 overflow-y-auto space-y-4">
             <p class="text-xs text-slate-500">
-                Attach this approved chemistry challenge to one of your created class assessments so students encounter
+                Attach this chemistry challenge to one of your created class assessments so students encounter
                 it during their exam sessions.
             </p>
 
@@ -2428,10 +2215,12 @@
 
             // ── Tab Switching ──
             function switchMainTab(tab) {
-                ['repo', 'status', 'telemetry'].forEach(t => {
+                const targetTab = ['repo', 'telemetry'].includes(tab) ? tab : 'repo';
+                ['repo', 'telemetry'].forEach(t => {
                     const btn = document.getElementById('tabNav-' + t);
                     const content = document.getElementById('tabContent-' + t);
-                    if (t === tab) {
+                    if (!btn || !content) return;
+                    if (t === targetTab) {
                         btn.classList.add('active');
                         content.classList.remove('hidden');
                     } else {
@@ -2440,33 +2229,18 @@
                     }
                 });
 
-                if (tab === 'telemetry') {
+                if (targetTab === 'telemetry') {
                     loadClassTelemetry();
                 }
                 setTimeout(() => formatAllChemistryPrompts(), 40);
             }
 
-            function switchSubQueue(sub) {
-                ['pending', 'approved', 'rejected'].forEach(s => {
-                    const btn = document.getElementById('subtab-' + s + '-btn');
-                    const q = document.getElementById('subqueue-' + s);
-                    if (s === sub) {
-                        btn.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-cyan-600 text-white shadow-sm';
-                        q.classList.remove('hidden');
-                    } else {
-                        btn.className = 'px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100';
-                        q.classList.add('hidden');
-                    }
-                });
-                setTimeout(() => formatAllChemistryPrompts(), 40);
-            }
-
             // ── Live Filter in Repository ──
             function filterQuestions() {
-                const query = (document.getElementById('repoSearch').value || '').toLowerCase().trim();
-                const level = document.getElementById('repoLevelFilter').value;
-                const diff = document.getElementById('repoDiffFilter').value;
-                const stat = document.getElementById('repoStatusFilter').value;
+                const query = (document.getElementById('repoSearch')?.value || '').toLowerCase().trim();
+                const level = document.getElementById('repoLevelFilter')?.value || '';
+                const diff = document.getElementById('repoDiffFilter')?.value || '';
+                const owner = document.getElementById('repoOwnerFilter')?.value || '';
 
                 document.querySelectorAll('#questionsGrid > .q-card').forEach(card => {
                     const cPrompt = card.getAttribute('data-prompt') || '';
@@ -2474,14 +2248,14 @@
                     const cAns = card.getAttribute('data-ans') || '';
                     const cLevel = card.getAttribute('data-level');
                     const cDiff = card.getAttribute('data-diff');
-                    const cStat = card.getAttribute('data-status');
+                    const cOwner = card.getAttribute('data-owner');
 
                     const matchQuery = !query || cPrompt.includes(query) || cCode.includes(query) || cAns.includes(query);
                     const matchLevel = !level || cLevel === level;
                     const matchDiff = !diff || cDiff === diff;
-                    const matchStat = !stat || cStat === stat;
+                    const matchOwner = !owner || cOwner === owner;
 
-                    card.style.display = (matchQuery && matchLevel && matchDiff && matchStat) ? 'flex' : 'none';
+                    card.style.display = (matchQuery && matchLevel && matchDiff && matchOwner) ? 'flex' : 'none';
                 });
                 setTimeout(() => formatAllChemistryPrompts(), 40);
             }
@@ -2961,7 +2735,7 @@
                 document.getElementById('formDifficulty').value = 'Average';
                 document.getElementById('formPoints').value = 1;
                 document.getElementById('formTimeLimit').value = 90;
-                document.getElementById('btnSubmitAuthor').innerHTML = '<i class="fas fa-paper-plane mr-1.5"></i> Submit for Admin Approval';
+                document.getElementById('btnSubmitAuthor').innerHTML = '<i class="fas fa-bolt mr-1.5"></i> Publish Question';
 
                 // Load blueprint for level 1
                 document.getElementById('formLevel').value = 1;
@@ -2988,7 +2762,7 @@
                 document.getElementById('formDifficulty').value = q.difficulty || 'Average';
                 document.getElementById('formPoints').value = q.points || 1;
                 document.getElementById('formTimeLimit').value = q.time_limit_s || 90;
-                document.getElementById('btnSubmitAuthor').innerHTML = '<i class="fas fa-save mr-1.5"></i> Update & Resubmit';
+                document.getElementById('btnSubmitAuthor').innerHTML = '<i class="fas fa-save mr-1.5"></i> Save Changes';
 
                 try {
                     currentSteps = typeof q.steps_json === 'string' ? JSON.parse(q.steps_json) : (q.steps_json || []);
@@ -3000,13 +2774,6 @@
                 recompileSummary();
                 authorModalInitialSnapshot = getAuthorModalSnapshot();
                 document.getElementById('authorModal').classList.add('open');
-            }
-
-            function openReviseModal(qid) {
-                openEditModal(qid);
-                document.getElementById('authorModalTitle').textContent = `Revise Challenge #${qid} (Admin Feedback)`;
-                document.getElementById('btnSubmitAuthor').innerHTML = '<i class="fas fa-wrench mr-1.5"></i> Resubmit Revised Question';
-                authorModalInitialSnapshot = getAuthorModalSnapshot();
             }
 
             // ── Submit Question with Save Confirmation ──
@@ -3040,12 +2807,12 @@
 
                 if (qid) {
                     if (titleEl) titleEl.textContent = 'Confirm Challenge Update';
-                    if (msgEl) msgEl.textContent = 'Are you sure you want to save and update this challenge? Your revised version will be submitted for admin review.';
-                    if (submitBtnEl) submitBtnEl.innerHTML = '<i class="fas fa-save text-xs"></i> Confirm &amp; Resubmit';
+                    if (msgEl) msgEl.textContent = 'Are you sure you want to save these changes? Your updated challenge will remain live immediately for assessments and gameplay.';
+                    if (submitBtnEl) submitBtnEl.innerHTML = '<i class="fas fa-save text-xs"></i> Confirm &amp; Save';
                 } else {
-                    if (titleEl) titleEl.textContent = 'Confirm Challenge Submission';
-                    if (msgEl) msgEl.textContent = 'Are you sure you want to submit this chemistry challenge for administrator review? Once approved, it will be included in student arcade sessions.';
-                    if (submitBtnEl) submitBtnEl.innerHTML = '<i class="fas fa-check text-xs"></i> Confirm &amp; Submit';
+                    if (titleEl) titleEl.textContent = 'Confirm Challenge Publication';
+                    if (msgEl) msgEl.textContent = 'Are you sure you want to publish this chemistry challenge? It will be immediately added to the Question Bank and available for assessments and student arcade sessions.';
+                    if (submitBtnEl) submitBtnEl.innerHTML = '<i class="fas fa-bolt text-xs"></i> Confirm &amp; Publish';
                 }
 
                 const stationEl = document.getElementById('authorConfirmStation');
@@ -3128,7 +2895,7 @@
                     const data = await res.json();
                     if (data.success) {
                         authorModalInitialSnapshot = null;
-                        showToast(qid ? 'Question updated and resubmitted for admin review!' : 'Question submitted for admin review!', 'success');
+                        showToast(data.message || (qid ? 'Question updated and live!' : 'Question published and ready for assessments!'), 'success');
                         closeAuthorModal();
                         setTimeout(() => location.reload(), 900);
                         await refreshQuestionBankContent();
@@ -3194,30 +2961,8 @@
                 }
             }
 
-            async function cancelSubmission(qid) {
-                if (!confirm('Cancel this pending submission and retract it from the admin review queue?')) return;
-                try {
-                    const res = await fetch(`/teacher/api/question/${qid}/cancel-submission`, { method: 'PATCH' });
-                    const data = await res.json();
-                    if (data.success) {
-                        showToast('Submission cancelled.', 'info');
-                        setTimeout(() => location.reload(), 700);
-                        await refreshQuestionBankContent();
-                    } else {
-                        showToast(data.error || 'Failed to cancel submission.', 'error');
-                    }
-                } catch (e) {
-                    showToast('Error: ' + e.message, 'error');
-                }
-            }
-
             window.refreshQuestionBankContent = async function () {
                 try {
-                    const activeSubQueue = ['pending', 'approved', 'rejected'].find(s => {
-                        const q = document.getElementById('subqueue-' + s);
-                        return q && !q.classList.contains('hidden');
-                    }) || 'pending';
-
                     const res = await fetch(window.location.href, {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
                         cache: 'no-store'
@@ -3227,7 +2972,7 @@
                     const parser = new DOMParser();
                     const newDoc = parser.parseFromString(html, 'text/html');
 
-                    ['qbankKpiGrid', 'tabNav-status', 'questionsGrid', 'tabContent-status'].forEach(id => {
+                    ['qbankKpiGrid', 'questionsGrid'].forEach(id => {
                         const curEl = document.getElementById(id);
                         const newEl = newDoc.getElementById(id);
                         if (curEl && newEl) {
@@ -3247,9 +2992,6 @@
                         }
                     }
 
-                    if (typeof switchSubQueue === 'function') {
-                        switchSubQueue(activeSubQueue);
-                    }
                     if (typeof filterQuestions === 'function') {
                         filterQuestions();
                     }
@@ -3818,15 +3560,11 @@
                 }
 
                 const tab = (urlParams.get('tab') || '').toLowerCase().trim();
-                const sub = (urlParams.get('sub') || '').toLowerCase().trim();
                 const qId = urlParams.get('q') || urlParams.get('questionId');
 
-                if (['repo', 'status', 'telemetry'].includes(tab) && typeof switchMainTab === 'function') {
-                    switchMainTab(tab);
-                }
-                if (['pending', 'approved', 'rejected'].includes(sub)) {
-                    if (typeof switchMainTab === 'function') switchMainTab('status');
-                    if (typeof switchSubQueue === 'function') switchSubQueue(sub);
+                if (tab && typeof switchMainTab === 'function') {
+                    // Gracefully fall back legacy ?tab=status bookmarks to 'repo'
+                    switchMainTab(tab === 'telemetry' ? 'telemetry' : 'repo');
                 }
                 if (qId) {
                     setTimeout(() => {
